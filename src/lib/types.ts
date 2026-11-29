@@ -152,6 +152,14 @@ export interface AnalyticsFilter {
   value: string;
 }
 
+export interface ExportResult {
+  filename: string;
+  csv: string;
+  rows: number;
+  total: number;
+  truncated: boolean;
+}
+
 export interface MonitorsUpdated {
   monitors: Monitor[];
   incidents: Incident[];

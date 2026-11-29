@@ -34,6 +34,15 @@ fn day_key(ms: i64) -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
+/// Full UTC timestamp for CSV exports: `2026-11-26T13:20:00Z`.
+pub fn iso_utc(ms: i64) -> String {
+    let (y, m, d) = days_to_ymd(day_index(ms));
+    let day_ms = ms.div_euclid(DAY_MS);
+    let secs = (ms - day_ms * DAY_MS).div_euclid(1000);
+    let (hh, mm, ss) = (secs / 3600, (secs / 60) % 60, secs % 60);
+    format!("{y:04}-{m:02}-{d:02}T{hh:02}:{mm:02}:{ss:02}Z")
+}
+
 /// JS `getDay()` convention: 0 = Sunday. 1970-01-01 was a Thursday (4).
 fn weekday(ms: i64) -> usize {
     (day_index(ms) + 4).rem_euclid(7) as usize
@@ -265,6 +274,8 @@ mod tests {
     #[test]
     fn civil_date_roundtrip_spot_checks() {
         assert_eq!(day_key(0), "1970-01-01");
+        assert_eq!(iso_utc(0), "1970-01-01T00:00:00Z");
+        assert_eq!(iso_utc(1_700_000_000_000), "2023-11-14T22:13:20Z");
         assert_eq!(day_key(1_700_000_000_000), "2023-11-14");
         assert_eq!(weekday(0), 4); // Thursday
         assert_eq!(weekday(1_700_000_000_000), 2); // Tuesday

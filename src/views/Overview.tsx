@@ -4,6 +4,18 @@ import { api, errMsg } from '../lib/api';
 import type { AnalyticsFilter, DashboardData } from '../lib/types';
 import { Delta, Heatmap, LineChart, RowsTable } from '../components/charts';
 
+function downloadCsv(filename: string, csv: string) {
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
 export default function Overview({
   site,
   siteName,
@@ -11,6 +23,8 @@ export default function Overview({
   filter,
   onFilter,
   toast,
+  openModal,
+  closeModal,
 }: {
   site: string;
   siteName: string;
@@ -18,6 +32,8 @@ export default function Overview({
   filter: AnalyticsFilter | null;
   onFilter: (f: AnalyticsFilter | null) => void;
   toast: (msg: string, isError?: boolean) => void;
+  openModal: (content: React.ReactNode) => void;
+  closeModal: () => void;
 }) {
   const [data, setData] = useState<DashboardData | null>(null);
 
@@ -35,6 +51,65 @@ export default function Overview({
     };
   }, [site, days, filter]);
 
+  const showExport = () => {
+    let granularity = 'timeseries';
+    const scope = `${site || 'all sites'}, last ${days} days${filter ? `, ${filter.field} = ${filter.value}` : ''}`;
+    openModal(
+      <>
+        <h2>Export CSV</h2>
+        <p style={{ color: 'var(--muted)' }}>
+          Exports exactly what you see: <strong>{scope}</strong>.
+        </p>
+        <div className="form-row">
+          <label>
+            <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <input
+                type="radio"
+                name="granularity"
+                defaultChecked
+                onChange={() => (granularity = 'timeseries')}
+              />
+              Daily summary <small>(one row per day)</small>
+            </span>
+          </label>
+        </div>
+        <div className="form-row">
+          <label>
+            <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <input type="radio" name="granularity" onChange={() => (granularity = 'events')} />
+              Raw events <small>(one row per hit, capped at 100k newest)</small>
+            </span>
+          </label>
+        </div>
+        <div className="modal-actions">
+          <button className="btn ghost" onClick={closeModal}>
+            Cancel
+          </button>
+          <button
+            className="btn"
+            onClick={() => {
+              api
+                .exportCsv(site || null, days, filter, granularity)
+                .then((res) => {
+                  downloadCsv(res.filename, res.csv);
+                  closeModal();
+                  toast(
+                    res.truncated
+                      ? `Exported newest ${res.rows.toLocaleString()} of ${res.total.toLocaleString()} rows (capped).`
+                      : `Exported ${res.rows.toLocaleString()} rows → ${res.filename}`,
+                    res.truncated,
+                  );
+                })
+                .catch((e) => toast(`Export CSV: ${errMsg(e)}`, true));
+            }}
+          >
+            Download
+          </button>
+        </div>
+      </>,
+    );
+  };
+
   if (!data) return <p style={{ color: 'var(--muted)' }}>Loading…</p>;
   const t = data.totals;
   const totalHits = t.pageviews + t.events;
@@ -46,6 +121,9 @@ export default function Overview({
           {site ? siteName : 'All sites'}{' '}
           <small style={{ color: 'var(--muted)', fontWeight: 400 }}>· last {days} days</small>
         </h2>
+        <button className="btn ghost" onClick={showExport}>
+          ⬇ Export CSV
+        </button>
       </div>
       <div className="grid kpis">
         <div className="card kpi">

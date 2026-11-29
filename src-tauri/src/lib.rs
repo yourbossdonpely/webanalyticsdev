@@ -6,6 +6,7 @@
 mod analytics;
 mod collector;
 mod demo;
+mod export;
 mod monitor;
 mod store;
 
@@ -94,6 +95,29 @@ fn analytics_query(
 #[tauri::command]
 fn analytics_realtime(state: State<'_, AppState>) -> Result<analytics::RealtimeData, String> {
     with_store(&state, |s| Ok(analytics::query_realtime(&s.load_events(None, 1), 5)))
+}
+
+#[tauri::command]
+fn export_csv(
+    state: State<'_, AppState>,
+    site: Option<String>,
+    days: Option<i64>,
+    filter: Option<AnalyticsFilter>,
+    granularity: Option<String>,
+) -> Result<export::ExportResult, String> {
+    with_store(&state, |s| {
+        let days = days.unwrap_or(30).clamp(1, 365);
+        let mut events = s.load_events(site.as_deref(), days);
+        if let Some(f) = filter {
+            events.retain(|e| event_field(e, &f.field) == f.value);
+        }
+        let granular = granularity.as_deref().unwrap_or("timeseries");
+        Ok(if granular == "events" {
+            export::export_events(&events, site.as_deref(), days)
+        } else {
+            export::export_timeseries(&events, site.as_deref(), days)
+        })
+    })
 }
 
 // ---------- monitors ----------
@@ -343,6 +367,7 @@ pub fn run() {
             sites_snippet,
             analytics_query,
             analytics_realtime,
+            export_csv,
             monitors_list,
             monitors_add,
             monitors_update,

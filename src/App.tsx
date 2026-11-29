@@ -174,7 +174,16 @@ export default function App() {
         )}
         <section id="view">
           {view === 'overview' && (
-            <Overview site={site} siteName={siteName} days={days} filter={filter} onFilter={setFilter} toast={toast} />
+            <Overview
+              site={site}
+              siteName={siteName}
+              days={days}
+              filter={filter}
+              onFilter={setFilter}
+              toast={toast}
+              openModal={setModal}
+              closeModal={closeModal}
+            />
           )}
           {view === 'realtime' && <Realtime site={site} toast={toast} />}
           {view === 'uptime' && (
