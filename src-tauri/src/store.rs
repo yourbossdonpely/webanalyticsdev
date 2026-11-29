@@ -61,7 +61,7 @@ pub struct Monitor {
     pub created_at: i64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct MonitorPatch {
     pub name: Option<String>,
@@ -183,6 +183,10 @@ pub struct Settings {
     pub notify_on_recovery: bool,
     #[serde(default = "default_theme")]
     pub theme: String,
+    /// True once the first-run demo seed has happened (never auto-seeds again,
+    /// even after "Erase all data" — the Settings button can still reload it).
+    #[serde(default)]
+    pub demo_seeded: bool,
 }
 
 fn default_theme() -> String {
@@ -197,6 +201,7 @@ impl Default for Settings {
             notifications_enabled: true,
             notify_on_recovery: true,
             theme: "system".to_string(),
+            demo_seeded: false,
         }
     }
 }
@@ -209,6 +214,7 @@ pub struct SettingsPatch {
     pub notifications_enabled: Option<bool>,
     pub notify_on_recovery: Option<bool>,
     pub theme: Option<String>,
+    pub demo_seeded: Option<bool>,
 }
 
 // ---------- store ----------
@@ -534,7 +540,8 @@ impl Store {
     pub fn save_settings(&self, patch: &SettingsPatch) -> Result<Settings, String> {
         let mut next = self.get_settings();
         if let Some(v) = patch.collector_port {
-            next.collector_port = v;
+            // Clamp to unprivileged ports; 0/random would silently break the snippet.
+            next.collector_port = v.clamp(1024, 65535);
         }
         if let Some(v) = patch.collector_enabled {
             next.collector_enabled = v;
@@ -548,14 +555,22 @@ impl Store {
         if let Some(v) = &patch.theme {
             next.theme = v.clone();
         }
+        if let Some(v) = patch.demo_seeded {
+            next.demo_seeded = v;
+        }
         self.write_doc("settings.json", &next)?;
         Ok(next)
     }
 
     // ---- maintenance ----
     pub fn reset_all(&self) {
+        // Preserve the seed flag so wiping data doesn't resurrect the demo on restart.
+        let seeded = self.get_settings().demo_seeded;
         for name in ["sites.json", "monitors.json", "incidents.json", "settings.json", "events.jsonl", "checks.jsonl"] {
             let _ = fs::remove_file(self.file(name));
+        }
+        if seeded {
+            let _ = self.save_settings(&SettingsPatch { demo_seeded: Some(true), ..Default::default() });
         }
     }
 
@@ -623,6 +638,51 @@ mod tests {
         let next = store.save_settings(&SettingsPatch { collector_port: Some(8080), ..Default::default() }).unwrap();
         assert_eq!(next.collector_port, 8080);
         assert!(next.notifications_enabled);
+        // Ports clamp to the unprivileged range.
+        let next = store.save_settings(&SettingsPatch { collector_port: Some(0), ..Default::default() }).unwrap();
+        assert_eq!(next.collector_port, 1024);
         let _ = fs::remove_dir_all(store.dir());
+    }
+
+    #[test]
+    fn reset_preserves_demo_seed_flag() {
+        let store = test_store("resetflag");
+        store.save_settings(&SettingsPatch { demo_seeded: Some(true), ..Default::default() }).unwrap();
+        store.add_site("a.com", "", "").unwrap();
+        store.reset_all();
+        assert!(store.list_sites().is_empty());
+        assert!(store.get_settings().demo_seeded, "erase must not resurrect the demo on restart");
+        let _ = fs::remove_dir_all(store.dir());
+    }
+
+    #[test]
+    fn concurrent_monitor_updates_stay_consistent() {
+        use std::sync::{Arc, Mutex};
+        let store = Arc::new(Mutex::new(test_store("concurrent")));
+        let id = store.lock().unwrap().add_monitor("c", "https://example.com", 60, 10000, 200).unwrap().id;
+        let mut handles = vec![];
+        for t in 0..4 {
+            let shared = store.clone();
+            let id = id.clone();
+            handles.push(std::thread::spawn(move || {
+                for i in 0..25 {
+                    let guard = shared.lock().unwrap();
+                    if (t + i) % 2 == 0 {
+                        let _ = guard.patch_monitor(&id, &MonitorPatch { enabled: Some(i % 2 == 0), ..Default::default() });
+                    } else {
+                        let _ = guard.update_monitor_status(&id, "up", Some(10), None, None, 0);
+                    }
+                }
+            }));
+        }
+        for h in handles {
+            h.join().unwrap();
+        }
+        // Exactly one monitor, valid JSON, no lost writes or torn files.
+        let monitors = store.lock().unwrap().list_monitors();
+        assert_eq!(monitors.len(), 1);
+        assert_eq!(monitors[0].status, "up");
+        let dir = store.lock().unwrap().dir().to_path_buf();
+        let _ = fs::remove_dir_all(dir);
     }
 }

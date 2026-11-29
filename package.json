@@ -11,6 +11,7 @@
   },
   "type": "module",
   "scripts": {
+    "test:js": "node --test tests/tracker.test.js",
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",

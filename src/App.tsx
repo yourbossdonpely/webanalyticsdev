@@ -61,9 +61,12 @@ export default function App() {
     const unlisten = listen<MonitorsUpdated>('monitors-updated', (event) => {
       setMonitors(event.payload.monitors);
       setIncidents(event.payload.incidents);
-    });
+    }).catch(() => () => {});
     const liveTimer = setInterval(() => {
       api.realtime().then((rt) => setLive(rt.total)).catch(() => {});
+      // Fallback freshness for the uptime badge if a push event is ever missed.
+      api.listMonitors().then(setMonitors).catch(() => {});
+      api.listIncidents().then(setIncidents).catch(() => {});
     }, 15000);
     api.realtime().then((rt) => setLive(rt.total)).catch(() => {});
     return () => {

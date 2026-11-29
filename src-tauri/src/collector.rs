@@ -1,6 +1,8 @@
 //! Web Analytics Dev by Don PELY — local analytics collector.
 //!
-//! A tiny dependency-light HTTP server (default 127.0.0.1:3415):
+//! A tiny dependency-light HTTP server (default port 3415 on all interfaces,
+//! so phones and other LAN devices can report to it too). Ingestion-only:
+//! it serves the tracker and accepts events, nothing sensitive.
 //!   GET  /t.js   serves our tracker script (embedded at compile time)
 //!   POST /e      ingests a JSON analytics event
 //!   GET  /health liveness probe
@@ -34,7 +36,9 @@ fn handle_request(store: &Store, mut req: tiny_http::Request) {
         res
     };
 
-    let response = match (req.method(), req.url()) {
+    // Route on the path only — proxies/caches may append query strings.
+    let path = req.url().split('?').next().unwrap_or("/").to_string();
+    let response = match (req.method(), path.as_str()) {
         (Method::Options, _) => with_cors(Response::from_string("").with_status_code(204)),
         (Method::Get, "/t.js") => {
             let mut res = with_cors(Response::from_string(TRACKER_JS));
@@ -96,10 +100,12 @@ impl Collector {
     }
 
     pub fn start(store: Store, port: u16) -> Self {
-        let server = match Server::http(format!("127.0.0.1:{port}")) {
+        let server = match Server::http(format!("0.0.0.0:{port}")) {
             Ok(s) => s,
             Err(_) => return Self::stopped(), // port busy — UI reports it as stopped
         };
+        let tiny_http::ListenAddr::IP(bound_addr) = server.server_addr();
+        let bound_port = bound_addr.port();
         let stop = Arc::new(AtomicBool::new(false));
         let flag = stop.clone();
         let thread = std::thread::Builder::new()
@@ -117,7 +123,7 @@ impl Collector {
             })
             .ok();
         let running = thread.is_some();
-        Self { stop, thread, port: running.then_some(port) }
+        Self { stop, thread, port: running.then_some(bound_port) }
     }
 
     pub fn stop(&mut self) {
@@ -130,5 +136,74 @@ impl Collector {
 
     pub fn port(&self) -> Option<u16> {
         self.port
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::now_ms;
+    use std::time::Duration;
+
+    fn test_store(tag: &str) -> Store {
+        let dir = std::env::temp_dir().join(format!("wadev-collector-{tag}-{}", now_ms()));
+        let _ = std::fs::remove_dir_all(&dir);
+        Store::new(dir)
+    }
+
+    fn client() -> reqwest::blocking::Client {
+        reqwest::blocking::Client::builder()
+            .timeout(Duration::from_secs(5))
+            .build()
+            .unwrap()
+    }
+
+    #[test]
+    fn collector_serves_health_tracker_and_ingest() {
+        let store = test_store("basic");
+        let mut collector = Collector::start(store.clone(), 0);
+        let port = collector.port().expect("collector binds ephemeral port");
+        assert_ne!(port, 0);
+        let base = format!("http://127.0.0.1:{port}");
+        let http = client();
+
+        let health = http.get(format!("{base}/health")).send().unwrap();
+        assert_eq!(health.status().as_u16(), 200);
+        assert!(health.text().unwrap().contains("web-analytics-dev"));
+
+        let tracker = http.get(format!("{base}/t.js")).send().unwrap();
+        assert_eq!(tracker.status().as_u16(), 200);
+        let js = tracker.text().unwrap();
+        assert!(js.contains("wadev"), "tracker script should define the wadev API");
+
+        // Query strings must not break routing.
+        let tracker_qs = http.get(format!("{base}/t.js?v=2")).send().unwrap();
+        assert_eq!(tracker_qs.status().as_u16(), 200);
+
+        // Valid ingest → 202 + stored.
+        let res = http
+            .post(format!("{base}/e"))
+            .body(r#"{"site":"example.com","kind":"pageview","path":"/","visitor":"v1"}"#)
+            .send()
+            .unwrap();
+        assert_eq!(res.status().as_u16(), 202);
+        assert!(res.text().unwrap().contains("knownSite"));
+        assert_eq!(store.load_events(Some("example.com"), 1).len(), 1);
+
+        // Ingest with query string → still 202.
+        let res = http.post(format!("{base}/e?cache=no")).body(r#"{"site":"example.com","path":"/x"}"#).send().unwrap();
+        assert_eq!(res.status().as_u16(), 202);
+
+        // Garbage → 400, unknown path → 404, event persisted count sane.
+        let res = http.post(format!("{base}/e")).body("not json").send().unwrap();
+        assert_eq!(res.status().as_u16(), 400);
+        let res = http.post(format!("{base}/e")).body("{}").send().unwrap();
+        assert_eq!(res.status().as_u16(), 400); // missing site
+        let res = http.get(format!("{base}/nope")).send().unwrap();
+        assert_eq!(res.status().as_u16(), 404);
+        assert_eq!(store.load_events(Some("example.com"), 1).len(), 2);
+
+        collector.stop();
+        assert_eq!(collector.port(), None);
     }
 }

@@ -118,12 +118,11 @@ fn monitors_add(
     let store_clone = state.store.clone();
     let id = monitor.id.clone();
     std::thread::spawn(move || {
-        let client = reqwest::blocking::Client::builder().build().expect("http client");
-        if let Ok(s) = store_clone.lock() {
-            let owned = s.clone();
-            drop(s);
-            monitor::run_check(&app_clone, &owned, &client, &id);
-        }
+        let client = match reqwest::blocking::Client::builder().build() {
+            Ok(c) => c,
+            Err(_) => return,
+        };
+        monitor::run_check(&app_clone, &store_clone, &client, &id);
     });
     Ok(monitor)
 }
@@ -140,17 +139,17 @@ fn monitors_remove(state: State<'_, AppState>, id: String) -> Result<Vec<Monitor
 
 #[tauri::command]
 fn monitors_check(app: AppHandle, state: State<'_, AppState>, id: Option<String>) -> Result<bool, String> {
-    let store = state.store.lock().map_err(|e| e.to_string())?.clone();
     let client = reqwest::blocking::Client::builder().build().map_err(|e| e.to_string())?;
     match id {
         Some(one) => {
-            monitor::run_check(&app, &store, &client, &one);
+            monitor::run_check(&app, &state.store, &client, &one);
         }
         None => {
-            for m in store.list_monitors() {
-                if m.enabled {
-                    monitor::run_check(&app, &store, &client, &m.id);
-                }
+            let ids: Vec<String> = with_store(&state, |s| {
+                Ok(s.list_monitors().into_iter().filter(|m| m.enabled).map(|m| m.id).collect())
+            })?;
+            for id in ids {
+                monitor::run_check(&app, &state.store, &client, &id);
             }
         }
     }
@@ -271,8 +270,14 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &quit])?;
 
+    // Run tray-less rather than crash if the window icon failed to load.
+    let icon = match app.default_window_icon() {
+        Some(i) => i.clone(),
+        None => return Ok(()),
+    };
+
     TrayIconBuilder::new()
-        .icon(app.default_window_icon().expect("window icon").clone())
+        .icon(icon)
         .menu(&menu)
         .tooltip("Web Analytics Dev")
         .on_menu_event(|app, event| match event.id.as_ref() {
@@ -306,8 +311,9 @@ pub fn run() {
             let data_dir = app.path().app_data_dir().map(|d| d.join("data")).map_err(|e| e.to_string())?;
             let store = Store::new(data_dir);
             let fresh = store.list_sites().is_empty() && store.list_monitors().is_empty();
-            if fresh {
+            if fresh && !store.get_settings().demo_seeded {
                 demo::seed_demo(&store);
+                let _ = store.save_settings(&SettingsPatch { demo_seeded: Some(true), ..Default::default() });
             }
             let settings = store.get_settings();
             let collector = if settings.collector_enabled {

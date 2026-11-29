@@ -2,6 +2,28 @@
 
 All notable changes to Web Analytics Dev by Don PELY.
 
+## [Unreleased]
+
+### Fixed
+
+- Uptime checks and UI commands can no longer overwrite each other's monitor
+  updates (store mutex now guards every read-modify-write; slow network I/O
+  still runs unlocked)
+- "Erase all data" no longer resurrects the demo sites on restart (one-time
+  seed flag); collector port setting clamps to 1024–65535
+- App starts tray-less instead of crashing if the window icon fails to load;
+  monitor scheduler retries client setup instead of dying silently
+- Collector listens on all interfaces so LAN devices can report (as documented)
+  and ignores query strings when routing
+- Settings form re-syncs after external changes; uptime badge also refreshes
+  on a timer if a push event is ever missed
+
+### Added
+
+- Regression tests: collector HTTP integration, monitor status matrix +
+  expected-status checks, concurrent store access, tracker DOM-stub harness
+  (`npm run test:js`, now part of CI)
+
 ## [0.1.2] - 2026-11-26
 
 ### Added

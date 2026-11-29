@@ -70,6 +70,7 @@ export interface Settings {
   notificationsEnabled: boolean;
   notifyOnRecovery: boolean;
   theme: string;
+  demoSeeded: boolean;
 }
 
 export interface SettingsPatch {

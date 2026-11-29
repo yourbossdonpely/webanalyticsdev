@@ -36,5 +36,8 @@ jobs:
       - name: Type-check + frontend build
         run: npm run build
 
+      - name: Tracker tests
+        run: npm run test:js
+
       - name: Rust unit tests
         run: cargo test --manifest-path src-tauri/Cargo.toml

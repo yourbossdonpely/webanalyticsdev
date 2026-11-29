@@ -110,7 +110,8 @@ npx tauri dev        # run with hot reload
 
 | Command | What it does |
 |---|---|
-| `cargo test --manifest-path src-tauri/Cargo.toml` | Rust unit tests (store, analytics) |
+| `cargo test --manifest-path src-tauri/Cargo.toml` | Rust unit tests (store, analytics, collector, monitor) |
+| `npm run test:js` | Tracker tests (DOM-stub harness, no browser needed) |
 | `npm run build` | Type-check + production frontend build |
 | `npx tauri build` | Full release bundles for your OS (exe/msi, dmg, deb/rpm) |
 | `npm run icons` | Regenerate all platform icons from `Analytics Pulse Icon.png` |

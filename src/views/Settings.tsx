@@ -1,5 +1,5 @@
 // Web Analytics Dev by Don PELY — settings view.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, errMsg } from '../lib/api';
 import type { AppInfo, CollectorStatus, Settings } from '../lib/types';
 
@@ -18,6 +18,12 @@ export default function SettingsView({
 }) {
   const [port, setPort] = useState(settings.collectorPort);
   const [collectorOn, setCollectorOn] = useState(settings.collectorEnabled);
+
+  // Re-sync the form when settings reload (e.g. after save elsewhere).
+  useEffect(() => {
+    setPort(settings.collectorPort);
+    setCollectorOn(settings.collectorEnabled);
+  }, [settings]);
 
   return (
     <>
