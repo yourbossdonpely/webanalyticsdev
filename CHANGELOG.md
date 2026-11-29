@@ -2,7 +2,12 @@
 
 All notable changes to Web Analytics Dev by Don PELY.
 
-## [Unreleased]
+## [0.1.4] - 2026-11-29
+
+### Fixed
+
+- Unix release builds (the v0.1.3 pipeline failure): handle tiny_http's
+  extra `ListenAddr` variants on macOS/Linux.
 
 ### Added
 
