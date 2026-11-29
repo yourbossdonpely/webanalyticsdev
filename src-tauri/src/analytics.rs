@@ -233,6 +233,81 @@ pub struct RecentHit {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct FunnelStepStat {
+    pub label: String,
+    pub count: usize,
+    pub pct_of_first: f64,
+    pub pct_of_prev: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FunnelReport {
+    pub sessions: usize,
+    pub steps: Vec<FunnelStepStat>,
+    pub overall_conversion: f64,
+}
+
+fn path_only(path: &str) -> &str {
+    path.split('?').next().unwrap_or(path)
+}
+
+fn step_matches(e: &EventRow, kind: &str, pat: &str) -> bool {
+    if kind == "event" {
+        e.kind == "event" && e.name == pat
+    } else {
+        e.kind != "event" && path_only(&e.path) == path_only(pat)
+    }
+}
+
+/// Session-based funnel: per session, walk the steps in order and count how
+/// far each session gets. Events between steps are allowed; out-of-order
+/// matches don't count until all earlier steps matched.
+pub fn funnel_report(events: &[EventRow], steps: &[(String, String)]) -> FunnelReport {
+    use std::collections::HashMap;
+    let mut sessions: HashMap<&str, Vec<&EventRow>> = HashMap::new();
+    for e in events {
+        let key = if !e.session.is_empty() { e.session.as_str() } else { e.visitor.as_str() };
+        if key.is_empty() {
+            continue;
+        }
+        sessions.entry(key).or_default().push(e);
+    }
+    let mut reached = vec![0usize; steps.len()];
+    for hits in sessions.values() {
+        let mut ordered = hits.clone();
+        ordered.sort_by_key(|e| e.t);
+        let mut pointer = 0;
+        for e in ordered {
+            if pointer < steps.len() && step_matches(e, &steps[pointer].0, &steps[pointer].1) {
+                pointer += 1;
+            }
+        }
+        for r in reached.iter_mut().take(pointer) {
+            *r += 1;
+        }
+    }
+    let first = *reached.first().unwrap_or(&0);
+    let pct = |a: usize, b: usize| if b == 0 { 0.0 } else { (a as f64 / b as f64 * 1000.0).round() / 10.0 };
+    let stats = reached
+        .iter()
+        .enumerate()
+        .map(|(i, &count)| FunnelStepStat {
+            label: format!("{}: {}", if steps[i].0 == "event" { "⚡" } else { "📄" }, steps[i].1),
+            count,
+            pct_of_first: pct(count, first),
+            pct_of_prev: pct(count, if i == 0 { count } else { reached[i - 1] }),
+        })
+        .collect();
+    FunnelReport {
+        sessions: sessions.len(),
+        overall_conversion: pct(*reached.last().unwrap_or(&0), first),
+        steps: stats,
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RealtimeData {
     pub total: usize,
     pub by_site: Vec<CountRow>,
@@ -318,6 +393,60 @@ mod tests {
         assert_eq!(d.custom_events[0].name, "Signup");
         let heat_total: u32 = d.heatmap.iter().flat_map(|r| r.iter()).sum();
         assert_eq!(heat_total, 3);
+    }
+
+    fn fevent(session: &str, t: i64, kind: &str, path: &str, name: &str) -> EventRow {
+        EventRow {
+            t,
+            site: "a.com".into(),
+            kind: kind.into(),
+            path: path.into(),
+            name: if kind == "event" { name.into() } else { path.into() },
+            visitor: format!("v-{session}"),
+            session: session.into(),
+            ..Default::default()
+        }
+    }
+
+    fn funnel_steps() -> Vec<(String, String)> {
+        vec![
+            ("page".to_string(), "/pricing".to_string()),
+            ("event".to_string(), "Signup".to_string()),
+        ]
+    }
+
+    #[test]
+    fn funnel_counts_ordered_session_progress() {
+        let now = now_ms();
+        let events = vec![
+            // Complete conversion.
+            fevent("s1", now - 3000, "pageview", "/pricing", ""),
+            fevent("s1", now - 2000, "event", "/", "Signup"),
+            // Drops after step 1 (query string must not break the match).
+            fevent("s2", now - 3000, "pageview", "/pricing?plan=pro", ""),
+            // Out of order: Signup before /pricing must NOT count step 2…
+            fevent("s3", now - 3000, "event", "/", "Signup"),
+            fevent("s3", now - 2000, "pageview", "/pricing", ""),
+            // …unless the event repeats after the page.
+            fevent("s3", now - 1000, "event", "/", "Signup"),
+            // Never enters the funnel.
+            fevent("s4", now - 1000, "pageview", "/blog", ""),
+        ];
+        let r = funnel_report(&events, &funnel_steps());
+        assert_eq!(r.sessions, 4);
+        assert_eq!(r.steps.len(), 2);
+        assert_eq!(r.steps[0].count, 3); // s1, s2, s3
+        assert_eq!(r.steps[1].count, 2); // s1, s3
+        assert_eq!(r.steps[1].pct_of_first, 66.7);
+        assert_eq!(r.overall_conversion, 66.7);
+    }
+
+    #[test]
+    fn funnel_empty_is_zeroed_not_nan() {
+        let r = funnel_report(&[], &funnel_steps());
+        assert_eq!(r.sessions, 0);
+        assert_eq!(r.overall_conversion, 0.0);
+        assert!(r.steps.iter().all(|s| s.count == 0 && s.pct_of_first == 0.0));
     }
 
     #[test]

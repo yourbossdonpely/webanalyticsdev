@@ -3,7 +3,7 @@
 //! Seeds fictional sites, 30 days of plausible traffic and sample monitors
 //! so the dashboard is alive on first launch. Deterministic output.
 
-use crate::store::{now_ms, EventRow, Store};
+use crate::store::{now_ms, EventRow, FunnelStep, Store};
 
 struct Rng(u32);
 
@@ -133,6 +133,18 @@ pub fn seed_demo(store: &Store) {
             session: format!("{site}:live-{i}"),
             ..Default::default()
         });
+    }
+
+    // Sample funnel on the demo shop.
+    if store.list_funnels(Some("demo-shop.example.com")).is_empty() {
+        let _ = store.add_funnel(
+            "demo-shop.example.com",
+            "Signup flow (demo)",
+            vec![
+                FunnelStep { kind: "page".to_string(), match_: "/pricing".to_string() },
+                FunnelStep { kind: "event".to_string(), match_: "Signup".to_string() },
+            ],
+        );
     }
 
     // Sample monitors.

@@ -1,8 +1,9 @@
 // Web Analytics Dev by Don PELY — typed Tauri command wrappers.
 import { invoke } from '@tauri-apps/api/core';
 import type {
-  AnalyticsFilter, AppInfo, CheckRow, CollectorStatus, DashboardData, ExportResult, Incident,
-  Monitor, MonitorPatch, MonitorStats, RealtimeData, Settings, SettingsPatch, Site,
+  AnalyticsFilter, AppInfo, CheckRow, CollectorStatus, DashboardData, ExportResult, Funnel,
+  FunnelReport, FunnelStep, Incident, Monitor, MonitorPatch, MonitorStats, RealtimeData,
+  Settings, SettingsPatch, Site,
 } from './types';
 
 export const api = {
@@ -17,6 +18,11 @@ export const api = {
   realtime: () => invoke<RealtimeData>('analytics_realtime'),
   exportCsv: (site: string | null, days: number, filter: AnalyticsFilter | null, granularity: string) =>
     invoke<ExportResult>('export_csv', { site, days, filter, granularity }),
+  listFunnels: (site: string | null) => invoke<Funnel[]>('funnels_list', { site }),
+  addFunnel: (site: string, name: string, steps: FunnelStep[]) =>
+    invoke<Funnel>('funnels_add', { site, name, steps }),
+  removeFunnel: (id: string) => invoke<Funnel[]>('funnels_remove', { id }),
+  funnelReport: (id: string, days: number) => invoke<FunnelReport>('funnel_report', { id, days }),
 
   listMonitors: () => invoke<Monitor[]>('monitors_list'),
   addMonitor: (name: string, url: string, intervalSec: number, timeoutMs: number) =>

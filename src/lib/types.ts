@@ -164,3 +164,29 @@ export interface MonitorsUpdated {
   monitors: Monitor[];
   incidents: Incident[];
 }
+
+export interface FunnelStep {
+  kind: 'page' | 'event';
+  match: string;
+}
+
+export interface Funnel {
+  id: string;
+  site: string;
+  name: string;
+  steps: FunnelStep[];
+  createdAt: number;
+}
+
+export interface FunnelStepStat {
+  label: string;
+  count: number;
+  pctOfFirst: number;
+  pctOfPrev: number;
+}
+
+export interface FunnelReport {
+  sessions: number;
+  steps: FunnelStepStat[];
+  overallConversion: number;
+}

@@ -8,12 +8,13 @@ import type {
 } from './lib/types';
 import Overview from './views/Overview';
 import Realtime from './views/Realtime';
+import Funnels from './views/Funnels';
 import Uptime from './views/Uptime';
 import Sites from './views/Sites';
 import SettingsView from './views/Settings';
 import './styles.css';
 
-type View = 'overview' | 'realtime' | 'uptime' | 'sites' | 'settings';
+type View = 'overview' | 'realtime' | 'funnels' | 'uptime' | 'sites' | 'settings';
 
 interface Toast {
   id: number;
@@ -112,6 +113,9 @@ export default function App() {
           <button data-view="realtime" className={view === 'realtime' ? 'active' : ''} onClick={() => setView('realtime')}>
             ⚡ Realtime
           </button>
+          <button data-view="funnels" className={view === 'funnels' ? 'active' : ''} onClick={() => setView('funnels')}>
+            🎯 Funnels
+          </button>
           <button data-view="uptime" className={view === 'uptime' ? 'active' : ''} onClick={() => setView('uptime')}>
             💓 Uptime {down > 0 && <span className="badge">{down}</span>}
           </button>
@@ -186,6 +190,16 @@ export default function App() {
             />
           )}
           {view === 'realtime' && <Realtime site={site} toast={toast} />}
+          {view === 'funnels' && (
+            <Funnels
+              site={site}
+              sites={sites}
+              days={days}
+              toast={toast}
+              openModal={setModal}
+              closeModal={closeModal}
+            />
+          )}
           {view === 'uptime' && (
             <Uptime
               monitors={monitors}

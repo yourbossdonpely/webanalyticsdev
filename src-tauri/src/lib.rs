@@ -13,7 +13,7 @@ mod store;
 use collector::Collector;
 use serde::Serialize;
 use std::sync::{Arc, Mutex};
-use store::{CheckRow, EventRow, Incident, Monitor, MonitorPatch, Settings, SettingsPatch, Site, Store};
+use store::{CheckRow, EventRow, Funnel, FunnelStep, Incident, Monitor, MonitorPatch, Settings, SettingsPatch, Site, Store};
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 use tauri_plugin_notification::NotificationExt;
 
@@ -89,6 +89,41 @@ fn analytics_query(
             events.retain(|e| event_field(e, &f.field) == f.value);
         }
         Ok(analytics::query_dashboard(&events, days))
+    })
+}
+
+#[tauri::command]
+fn funnels_list(state: State<'_, AppState>, site: Option<String>) -> Result<Vec<Funnel>, String> {
+    with_store(&state, |s| Ok(s.list_funnels(site.as_deref())))
+}
+
+#[tauri::command]
+fn funnels_add(
+    state: State<'_, AppState>,
+    site: String,
+    name: String,
+    steps: Vec<FunnelStep>,
+) -> Result<Funnel, String> {
+    with_store(&state, |s| s.add_funnel(&site, &name, steps))
+}
+
+#[tauri::command]
+fn funnels_remove(state: State<'_, AppState>, id: String) -> Result<Vec<Funnel>, String> {
+    with_store(&state, |s| s.remove_funnel(&id))
+}
+
+#[tauri::command]
+fn funnel_report(
+    state: State<'_, AppState>,
+    id: String,
+    days: Option<i64>,
+) -> Result<analytics::FunnelReport, String> {
+    with_store(&state, |s| {
+        let funnel = s.list_funnels(None).into_iter().find(|f| f.id == id).ok_or("Funnel not found.")?;
+        let days = days.unwrap_or(30).clamp(1, 365);
+        let events = s.load_events(Some(&funnel.site), days);
+        let steps: Vec<(String, String)> = funnel.steps.into_iter().map(|st| (st.kind, st.match_)).collect();
+        Ok(analytics::funnel_report(&events, &steps))
     })
 }
 
@@ -368,6 +403,10 @@ pub fn run() {
             analytics_query,
             analytics_realtime,
             export_csv,
+            funnels_list,
+            funnels_add,
+            funnels_remove,
+            funnel_report,
             monitors_list,
             monitors_add,
             monitors_update,

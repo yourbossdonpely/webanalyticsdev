@@ -164,6 +164,26 @@ impl EventRow {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct FunnelStep {
+    /// "page" | "event"
+    pub kind: String,
+    /// Page path (query string ignored) or custom event name.
+    #[serde(rename = "match")]
+    pub match_: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Funnel {
+    pub id: String,
+    pub site: String,
+    pub name: String,
+    pub steps: Vec<FunnelStep>,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CheckRow {
     pub t: i64,
     pub monitor_id: String,
@@ -353,6 +373,59 @@ impl Store {
             .into_iter()
             .filter(|e| e.t >= since && site.map(|s| e.site == s).unwrap_or(true))
             .collect()
+    }
+
+    // ---- funnels ----
+    pub fn list_funnels(&self, site: Option<&str>) -> Vec<Funnel> {
+        self.read_doc::<Vec<Funnel>>("funnels.json")
+            .into_iter()
+            .filter(|f| site.map(|s| f.site == s).unwrap_or(true))
+            .collect()
+    }
+
+    pub fn add_funnel(&self, site: &str, name: &str, steps: Vec<FunnelStep>) -> Result<Funnel, String> {
+        let clean = site.trim().to_lowercase();
+        if clean.is_empty() {
+            return Err("Funnel needs a site.".to_string());
+        }
+        if !self.list_sites().iter().any(|s| s.domain == clean) {
+            return Err("That site isn't tracked yet — add it under Sites first.".to_string());
+        }
+        let name = name.trim();
+        if name.is_empty() {
+            return Err("Funnel needs a name.".to_string());
+        }
+        if steps.len() < 2 || steps.len() > 8 {
+            return Err("A funnel needs 2–8 steps.".to_string());
+        }
+        for (i, step) in steps.iter().enumerate() {
+            if step.kind != "page" && step.kind != "event" {
+                return Err(format!("Step {} must be a page or an event.", i + 1));
+            }
+            if step.match_.trim().is_empty() {
+                return Err(format!("Step {} needs a path or event name.", i + 1));
+            }
+        }
+        let mut funnels = self.list_funnels(None);
+        let funnel = Funnel {
+            id: uid("funnel"),
+            site: clean,
+            name: clamp_str(name, 120),
+            steps: steps
+                .into_iter()
+                .map(|s| FunnelStep { kind: s.kind, match_: clamp_str(s.match_.trim(), 300) })
+                .collect(),
+            created_at: now_ms(),
+        };
+        funnels.push(funnel.clone());
+        self.write_doc("funnels.json", &funnels)?;
+        Ok(funnel)
+    }
+
+    pub fn remove_funnel(&self, id: &str) -> Result<Vec<Funnel>, String> {
+        let funnels: Vec<Funnel> = self.list_funnels(None).into_iter().filter(|f| f.id != id).collect();
+        self.write_doc("funnels.json", &funnels)?;
+        Ok(funnels)
     }
 
     // ---- monitors ----
@@ -566,7 +639,7 @@ impl Store {
     pub fn reset_all(&self) {
         // Preserve the seed flag so wiping data doesn't resurrect the demo on restart.
         let seeded = self.get_settings().demo_seeded;
-        for name in ["sites.json", "monitors.json", "incidents.json", "settings.json", "events.jsonl", "checks.jsonl"] {
+        for name in ["sites.json", "monitors.json", "incidents.json", "settings.json", "funnels.json", "events.jsonl", "checks.jsonl"] {
             let _ = fs::remove_file(self.file(name));
         }
         if seeded {
@@ -609,6 +682,34 @@ mod tests {
         assert!(store.record_event(EventRow::default()).is_err());
         assert_eq!(store.load_events(Some("a.com"), 30).len(), 1);
         assert!(store.load_events(Some("b.com"), 30).is_empty());
+        let _ = fs::remove_dir_all(store.dir());
+    }
+
+    #[test]
+    fn funnels_validate_and_filter_by_site() {
+        let store = test_store("funnels");
+        store.add_site("a.com", "", "").unwrap();
+        let steps = || {
+            vec![
+                FunnelStep { kind: "page".into(), match_: "/pricing".into() },
+                FunnelStep { kind: "event".into(), match_: "Signup".into() },
+            ]
+        };
+        assert!(store.add_funnel("ghost.com", "x", steps()).is_err(), "unknown site rejected");
+        assert!(store.add_funnel("a.com", "", steps()).is_err(), "empty name rejected");
+        assert!(store.add_funnel("a.com", "x", vec![steps()[0].clone()]).is_err(), "one step rejected");
+        assert!(store
+            .add_funnel("a.com", "x", vec![
+                FunnelStep { kind: "bogus".into(), match_: "/".into() },
+                steps()[1].clone(),
+            ])
+            .is_err(), "bad kind rejected");
+        let f = store.add_funnel("a.com", "Signup flow", steps()).unwrap();
+        assert_eq!(f.site, "a.com");
+        assert_eq!(store.list_funnels(Some("a.com")).len(), 1);
+        assert!(store.list_funnels(Some("b.com")).is_empty());
+        store.remove_funnel(&f.id).unwrap();
+        assert!(store.list_funnels(None).is_empty());
         let _ = fs::remove_dir_all(store.dir());
     }
 

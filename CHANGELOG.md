@@ -9,6 +9,9 @@ All notable changes to Web Analytics Dev by Don PELY.
 - CSV export on the Overview page: daily summary or raw events, honoring the
   selected site, range and filter (raw events capped at the newest 100k rows,
   UTF-8 with BOM for Excel).
+- Funnel/conversion tracking: per-site funnels with ordered page/event steps,
+  session-based conversion reports (counts, % of start, % of previous step),
+  plus a sample funnel in the demo data.
 
 ## [0.1.3] - 2026-11-26
 
