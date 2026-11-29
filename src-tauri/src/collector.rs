@@ -104,8 +104,12 @@ impl Collector {
             Ok(s) => s,
             Err(_) => return Self::stopped(), // port busy — UI reports it as stopped
         };
-        let tiny_http::ListenAddr::IP(bound_addr) = server.server_addr();
-        let bound_port = bound_addr.port();
+        // Single-variant on Windows, multi-variant (Unix sockets) on macOS/Linux.
+        let bound_port = match server.server_addr() {
+            tiny_http::ListenAddr::IP(addr) => addr.port(),
+            #[allow(unreachable_patterns)]
+            _ => port,
+        };
         let stop = Arc::new(AtomicBool::new(false));
         let flag = stop.clone();
         let thread = std::thread::Builder::new()
