@@ -65,15 +65,15 @@ export function LineChart({ series, dataKey }: { series: DayPoint[]; dataKey: 'v
     <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto' }} role="img" aria-label="traffic chart">
       <defs>
         <linearGradient id="wad-area" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#38e1c6" stopOpacity="0.45" />
-          <stop offset="1" stopColor="#38e1c6" stopOpacity="0" />
+          <stop offset="0" stopColor="#e3b341" stopOpacity="0.45" />
+          <stop offset="1" stopColor="#e3b341" stopOpacity="0" />
         </linearGradient>
       </defs>
       <path d={area} fill="url(#wad-area)" />
-      <path d={line} fill="none" stroke="#38e1c6" strokeWidth="2.5" strokeLinejoin="round" />
+      <path d={line} fill="none" stroke="#e3b341" strokeWidth="2.5" strokeLinejoin="round" />
       {pts.map((p, i) =>
         i % stride === 0 ? (
-          <circle key={i} cx={p[0]} cy={p[1]} r="3" fill="#8b7bff">
+          <circle key={i} cx={p[0]} cy={p[1]} r="3" fill="#f5d67b">
             <title>
               {series[i].date}: {series[i][dataKey]}
             </title>
@@ -106,7 +106,7 @@ export function Heatmap({ heat }: { heat: number[][] }) {
             <span
               key={`${d}-${h}`}
               className="hcell"
-              style={v === 0 ? undefined : { background: `rgba(56,225,198,${(0.15 + (v / max) * 0.85).toFixed(2)})` }}
+              style={v === 0 ? undefined : { background: `rgba(227,179,65,${(0.15 + (v / max) * 0.85).toFixed(2)})` }}
               title={`${DAYS[d]} ${h}:00 — ${v} views (UTC)`}
             />
           ))}

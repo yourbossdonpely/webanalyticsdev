@@ -71,6 +71,7 @@ export interface Settings {
   notifyOnRecovery: boolean;
   theme: string;
   demoSeeded: boolean;
+  onboarded: boolean;
 }
 
 export interface SettingsPatch {
@@ -79,6 +80,7 @@ export interface SettingsPatch {
   notificationsEnabled?: boolean;
   notifyOnRecovery?: boolean;
   theme?: string;
+  onboarded?: boolean;
 }
 
 export interface CountRow {

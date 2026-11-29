@@ -207,6 +207,9 @@ pub struct Settings {
     /// even after "Erase all data" — the Settings button can still reload it).
     #[serde(default)]
     pub demo_seeded: bool,
+    /// True once the user has seen/completed the first-run onboarding popup.
+    #[serde(default)]
+    pub onboarded: bool,
 }
 
 fn default_theme() -> String {
@@ -222,6 +225,7 @@ impl Default for Settings {
             notify_on_recovery: true,
             theme: "system".to_string(),
             demo_seeded: false,
+            onboarded: false,
         }
     }
 }
@@ -235,6 +239,7 @@ pub struct SettingsPatch {
     pub notify_on_recovery: Option<bool>,
     pub theme: Option<String>,
     pub demo_seeded: Option<bool>,
+    pub onboarded: Option<bool>,
 }
 
 // ---------- store ----------
@@ -631,6 +636,9 @@ impl Store {
         if let Some(v) = patch.demo_seeded {
             next.demo_seeded = v;
         }
+        if let Some(v) = patch.onboarded {
+            next.onboarded = v;
+        }
         self.write_doc("settings.json", &next)?;
         Ok(next)
     }
@@ -742,6 +750,10 @@ mod tests {
         // Ports clamp to the unprivileged range.
         let next = store.save_settings(&SettingsPatch { collector_port: Some(0), ..Default::default() }).unwrap();
         assert_eq!(next.collector_port, 1024);
+        // Onboarding flag round-trips.
+        assert!(!store.get_settings().onboarded);
+        store.save_settings(&SettingsPatch { onboarded: Some(true), ..Default::default() }).unwrap();
+        assert!(store.get_settings().onboarded);
         let _ = fs::remove_dir_all(store.dir());
     }
 

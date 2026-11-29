@@ -56,9 +56,78 @@ export default function App() {
     api.collectorStatus().then(setCollector).catch(() => {});
   }, [toast]);
 
+  const finishOnboarding = useCallback(() => {
+    api.saveSettings({ onboarded: true }).then(setSettings).catch(() => {});
+    closeModal();
+  }, [closeModal]);
+
+  const showOnboarding = useCallback(() => {
+    let url = '';
+    setModal(
+      <>
+        <h2>👋 Welcome to Web Analytics Dev</h2>
+        <p style={{ color: 'var(--muted)' }}>
+          We loaded <strong>sample data</strong> so you can explore every screen right away — none of
+          those numbers are yours. Enter your website below and we will start monitoring it
+          immediately: if it ever goes down, you get a desktop alert.
+        </p>
+        <div className="form-row">
+          <label>
+            Your website URL
+            <input
+              placeholder="https://example.com"
+              style={{ width: '100%' }}
+              onChange={(e) => (url = e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') (document.getElementById('onboard-go') as HTMLButtonElement)?.click();
+              }}
+            />
+          </label>
+        </div>
+        <p style={{ color: 'var(--muted)', fontSize: 12 }}>
+          Tip: erase the sample data anytime in Settings → Erase all data.
+        </p>
+        <div className="modal-actions">
+          <button className="btn ghost" onClick={finishOnboarding}>
+            Skip for now
+          </button>
+          <button
+            id="onboard-go"
+            className="btn"
+            onClick={() => {
+              const target = url.trim();
+              if (!target) {
+                toast('Enter your website URL first.', true);
+                return;
+              }
+              const name = target.replace(/^https?:\/\//i, '').replace(/\/.*$/, '') || target;
+              api
+                .addMonitor(name, target, 60, 10000)
+                .then(() => {
+                  finishOnboarding();
+                  refreshAll();
+                  setView('uptime');
+                  toast(`Monitoring ${name} — first check running…`);
+                })
+                .catch((e) => toast(`Start monitoring: ${errMsg(e)}`, true));
+            }}
+          >
+            Start monitoring
+          </button>
+        </div>
+      </>,
+    );
+  }, [finishOnboarding, refreshAll, toast]);
+
   useEffect(() => {
     api.appInfo().then(setInfo).catch(() => {});
     refreshAll();
+    api
+      .getSettings()
+      .then((s) => {
+        if (!s.onboarded) showOnboarding();
+      })
+      .catch(() => {});
     const unlisten = listen<MonitorsUpdated>('monitors-updated', (event) => {
       setMonitors(event.payload.monitors);
       setIncidents(event.payload.incidents);
@@ -74,7 +143,7 @@ export default function App() {
       unlisten.then((off) => off()).catch(() => {});
       clearInterval(liveTimer);
     };
-  }, [refreshAll]);
+  }, [refreshAll, showOnboarding]);
 
   useEffect(() => {
     document.body.classList.toggle('light', light);
@@ -89,16 +158,16 @@ export default function App() {
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">
             <svg viewBox="0 0 32 32" width="26" height="26">
-              <rect x="1" y="1" width="30" height="30" rx="8" fill="#1b2540" />
+              <rect x="1" y="1" width="30" height="30" rx="8" fill="#241c0d" />
               <path
                 d="M6 20 L12 20 L15 12 L19 24 L22 16 L26 16"
-                stroke="#38e1c6"
+                stroke="#e3b341"
                 strokeWidth="2.6"
                 fill="none"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
-              <circle cx="26" cy="16" r="2.6" fill="#8b7bff" />
+              <circle cx="26" cy="16" r="2.6" fill="#f5d67b" />
             </svg>
           </span>
           <span className="brand-text">

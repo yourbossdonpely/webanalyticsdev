@@ -2,6 +2,17 @@
 
 All notable changes to Web Analytics Dev by Don PELY.
 
+## [Unreleased]
+
+### Added
+
+- First-run onboarding popup: welcomes new users, explains the sample data,
+  and asks for the website domain to start monitoring immediately.
+
+### Changed
+
+- New black-and-gold visual theme across the whole dashboard.
+
 ## [0.1.4] - 2026-11-29
 
 ### Fixed
