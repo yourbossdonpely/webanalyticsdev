@@ -41,3 +41,6 @@ jobs:
 
       - name: Rust unit tests
         run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Collector server tests
+        run: cargo test --manifest-path collector-server/Cargo.toml

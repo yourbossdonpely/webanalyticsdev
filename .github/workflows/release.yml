@@ -63,11 +63,48 @@ jobs:
             - Windows: `*-setup.exe` installer and `*.msi`
             - macOS: universal `*.dmg` (Apple Silicon + Intel)
             - Linux: `*.deb`, `*.rpm`, `*.AppImage`
+            - `wadev-collector-server-*`: remote collector for public sites (see README)
             - Source: `webanalyticsdev-${{ github.ref_name }}.zip` (attached below)
 
             See CHANGELOG.md for what's new.
           releaseDraft: false
           prerelease: false
+
+  collector:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            asset: wadev-collector-server-windows-x64.exe
+            src: collector-server/target/release/wadev-collector-server.exe
+          - os: macos-latest
+            asset: wadev-collector-server-macos-aarch64
+            src: collector-server/target/release/wadev-collector-server
+          - os: ubuntu-latest
+            asset: wadev-collector-server-linux-x64
+            src: collector-server/target/release/wadev-collector-server
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build collector server
+        run: cargo build --release --manifest-path collector-server/Cargo.toml
+
+      - name: Attach server binary to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp "${{ matrix.src }}" "${{ matrix.asset }}"
+          gh release upload "${{ github.ref_name }}" "${{ matrix.asset }}" --clobber
 
   source-zip:
     needs: build

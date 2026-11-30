@@ -52,6 +52,40 @@ export default function Sites({
       .catch((e) => toast(`Get snippet: ${errMsg(e)}`, true));
   };
 
+  const showRemoteSnippet = (domain: string) => {
+    api
+      .remoteSnippet(domain)
+      .then((snippet) => {
+        openModal(
+          <>
+            <h2>Remote tracker (public sites)</h2>
+            <p style={{ color: 'var(--muted)' }}>
+              Paste this on <strong>{domain}</strong> to send hits to your remote collector, then{' '}
+              <strong>Settings → Sync now</strong> to import them here.
+            </p>
+            <pre>{snippet}</pre>
+            <div className="modal-actions">
+              <button className="btn ghost" onClick={closeModal}>
+                Close
+              </button>
+              <button
+                className="btn"
+                onClick={() => {
+                  navigator.clipboard
+                    .writeText(snippet)
+                    .then(() => toast('Snippet copied.'))
+                    .catch(() => toast('Copy failed — select the text manually.', true));
+                }}
+              >
+                Copy snippet
+              </button>
+            </div>
+          </>,
+        );
+      })
+      .catch((e) => toast(`Remote snippet: ${errMsg(e)}`, true));
+  };
+
   const showAdd = () => {
     let domain = '';
     let name = '';
@@ -121,6 +155,9 @@ export default function Sites({
             <div style={{ display: 'flex', gap: 6 }}>
               <button className="btn xs ghost" onClick={() => showSnippet(s.domain)}>
                 Snippet
+              </button>
+              <button className="btn xs ghost" onClick={() => showRemoteSnippet(s.domain)}>
+                ☁ Snippet
               </button>
               <button className="btn xs ghost" onClick={() => onOpenSite(s.domain)}>
                 Open

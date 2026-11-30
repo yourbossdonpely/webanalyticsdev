@@ -2,8 +2,8 @@
 node_modules/
 dist/
 
-# rust
-src-tauri/target/
+# rust (any crate's build output)
+target/
 src-tauri/gen/
 
 # tauri bundles

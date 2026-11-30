@@ -1,0 +1,16 @@
+[package]
+name = "wadev-collector-server"
+version = "0.1.0"
+description = "Remote collector for Web Analytics Dev by Don PELY — receives tracker hits from public sites; the desktop app imports them."
+edition = "2021"
+authors = ["Don PELY"]
+license = "MIT"
+rust-version = "1.77"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tiny_http = "0.12"
+
+[dev-dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls-webpki-roots"] }

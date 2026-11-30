@@ -210,6 +210,15 @@ pub struct Settings {
     /// True once the user has seen/completed the first-run onboarding popup.
     #[serde(default)]
     pub onboarded: bool,
+    /// Remote collector base URL (e.g. https://hits.example.com), empty = unset.
+    #[serde(default)]
+    pub remote_url: String,
+    /// Shared secret for the remote collector's /export endpoint.
+    #[serde(default)]
+    pub remote_token: String,
+    /// Newest remote hit timestamp imported so far (resume cursor).
+    #[serde(default)]
+    pub remote_last_sync: i64,
 }
 
 fn default_theme() -> String {
@@ -226,6 +235,9 @@ impl Default for Settings {
             theme: "system".to_string(),
             demo_seeded: false,
             onboarded: false,
+            remote_url: String::new(),
+            remote_token: String::new(),
+            remote_last_sync: 0,
         }
     }
 }
@@ -240,6 +252,9 @@ pub struct SettingsPatch {
     pub theme: Option<String>,
     pub demo_seeded: Option<bool>,
     pub onboarded: Option<bool>,
+    pub remote_url: Option<String>,
+    pub remote_token: Option<String>,
+    pub remote_last_sync: Option<i64>,
 }
 
 // ---------- store ----------
@@ -638,6 +653,15 @@ impl Store {
         }
         if let Some(v) = patch.onboarded {
             next.onboarded = v;
+        }
+        if let Some(v) = &patch.remote_url {
+            next.remote_url = v.trim().trim_end_matches('/').to_string();
+        }
+        if let Some(v) = &patch.remote_token {
+            next.remote_token = v.trim().to_string();
+        }
+        if let Some(v) = patch.remote_last_sync {
+            next.remote_last_sync = v.max(0);
         }
         self.write_doc("settings.json", &next)?;
         Ok(next)

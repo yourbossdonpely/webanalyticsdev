@@ -8,6 +8,7 @@ mod collector;
 mod demo;
 mod export;
 mod monitor;
+mod remote;
 mod store;
 
 use collector::Collector;
@@ -124,6 +125,36 @@ fn funnel_report(
         let events = s.load_events(Some(&funnel.site), days);
         let steps: Vec<(String, String)> = funnel.steps.into_iter().map(|st| (st.kind, st.match_)).collect();
         Ok(analytics::funnel_report(&events, &steps))
+    })
+}
+
+#[tauri::command]
+fn sites_snippet_remote(state: State<'_, AppState>, domain: String) -> Result<String, String> {
+    with_store(&state, |s| {
+        let base = s.get_settings().remote_url;
+        if base.is_empty() {
+            return Err("Remote collector is not configured yet (Settings → Remote collector).".to_string());
+        }
+        Ok(format!(r#"<script defer src="{base}/t.js" data-site="{domain}"></script>"#))
+    })
+}
+
+#[tauri::command]
+fn remote_sync(state: State<'_, AppState>) -> Result<remote::SyncResult, String> {
+    let (url, token, since) = with_store(&state, |s| {
+        let g = s.get_settings();
+        Ok((g.remote_url, g.remote_token, g.remote_last_sync))
+    })?;
+    let client = reqwest::blocking::Client::builder()
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .map_err(|e| e.to_string())?;
+    // Event appends are lock-free and atomic; only the cursor write below locks.
+    let store = state.store.lock().map_err(|e| e.to_string())?.clone();
+    let result = remote::sync_from_remote(&store, &client, &url, &token, since)?;
+    with_store(&state, |s| {
+        s.save_settings(&SettingsPatch { remote_last_sync: Some(result.latest.max(since)), ..Default::default() })?;
+        Ok(result)
     })
 }
 
@@ -407,6 +438,8 @@ pub fn run() {
             funnels_add,
             funnels_remove,
             funnel_report,
+            sites_snippet_remote,
+            remote_sync,
             monitors_list,
             monitors_add,
             monitors_update,

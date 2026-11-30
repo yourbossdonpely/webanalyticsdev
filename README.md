@@ -56,6 +56,11 @@ No admin rights, no cloud account, no Docker — just install and run.
 - 24h uptime %, latency, per-check history timeline, incident log
 - Monitoring keeps running in the system tray when the window is closed
 
+**☁️ Remote collector for public sites**
+
+- Self-hosted `wadev-collector-server` binary: receives tracker hits 24/7, desktop app imports them with Sync
+- Token-guarded export, keep-all server log, optional per-site allowlist
+
 **🖥️ Local-first desktop app**
 
 - Standalone native app (Tauri 2 Rust core + React UI) — small, fast, offline-friendly
@@ -77,6 +82,29 @@ No admin rights, no cloud account, no Docker — just install and run.
    You'll get a desktop notification if it goes down — try the **Send test notification**
    button in **Settings** first.
 4. **Clean up:** **Settings → Erase all data** wipes the demo content and starts fresh.
+
+## ☁️ Remote collector (track public sites)
+
+The built-in collector only hears browsers that can reach your computer. For a live
+public website, run the remote collector on a server instead:
+
+1. **Download** `wadev-collector-server-linux-x64` (or macOS/Windows) from the
+   [Releases page](https://github.com/yourbossdonpely/webanalyticsdev/releases).
+2. **Run it** with a strong secret (16+ chars), ideally behind HTTPS
+   (Caddy, nginx, or a Cloudflare Tunnel):
+   ```sh
+   WADV_TOKEN='a-long-random-secret' WADV_PORT=3416 ./wadev-collector-server-linux-x64
+   ```
+   Optional: `WADV_SITES="example.com,shop.example.com"` to accept only your sites,
+   `WADV_DATA_DIR` to choose storage (default `./data`).
+3. **Connect the app:** Settings → Remote collector → paste the server URL
+   (e.g. `https://hits.example.com:3416`) and the same token → Save.
+4. **Switch the snippet** on your site to the remote one (Sites → ☁ Snippet):
+   ```html
+   <script defer src="https://hits.example.com:3416/t.js" data-site="example.com"></script>
+   ```
+5. **Sync:** Settings → Sync now imports every new hit (resumable; the server
+   keeps its full log, so you can always re-import).
 
 ## 🧭 How it works
 
@@ -124,6 +152,7 @@ tracker/t.js            the cookieless tracker (embedded into the app binary)
 src/                    React + TypeScript dashboard (Vite)
 src-tauri/              Rust backend: store, analytics, collector, monitor, tray
   icons/                platform icons generated from the official icon (ico, icns, png sets)
+collector-server/       standalone remote collector binary (self-hosted, 24/7 ingest)
 .github/workflows/      ci.yml (test+build) and release.yml (tagged multi-OS bundles)
 ```
 
@@ -131,7 +160,6 @@ src-tauri/              Rust backend: store, analytics, collector, monitor, tray
 
 - Public share links and scheduled email digests
 - Per-site timezones and local-time heatmap
-- Remote collector mode (collect from production without the desktop app running)
 - Auto-updates with signed bundles
 
 ## 📄 License

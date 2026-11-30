@@ -2,6 +2,15 @@
 
 All notable changes to Web Analytics Dev by Don PELY.
 
+## [Unreleased]
+
+### Added
+
+- Remote collector for public sites: self-hosted `wadev-collector-server`
+  binary (per-OS builds attached to releases), token-guarded sync into the
+  desktop app (Settings → Sync now), remote tracker snippets (Sites → ☁
+  Snippet), site allowlist and keep-all server log.
+
 ## [0.1.5] - 2026-11-29
 
 ### Added

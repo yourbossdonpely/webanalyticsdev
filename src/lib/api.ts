@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import type {
   AnalyticsFilter, AppInfo, CheckRow, CollectorStatus, DashboardData, ExportResult, Funnel,
   FunnelReport, FunnelStep, Incident, Monitor, MonitorPatch, MonitorStats, RealtimeData,
-  Settings, SettingsPatch, Site,
+  Settings, SettingsPatch, Site, SyncResult,
 } from './types';
 
 export const api = {
@@ -12,6 +12,8 @@ export const api = {
     invoke<Site>('sites_add', { domain, name, timezone }),
   removeSite: (id: string) => invoke<Site[]>('sites_remove', { id }),
   snippet: (domain: string) => invoke<string>('sites_snippet', { domain }),
+  remoteSnippet: (domain: string) => invoke<string>('sites_snippet_remote', { domain }),
+  remoteSync: () => invoke<SyncResult>('remote_sync'),
 
   query: (site: string | null, days: number, filter: AnalyticsFilter | null) =>
     invoke<DashboardData>('analytics_query', { site, days, filter }),

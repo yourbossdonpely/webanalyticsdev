@@ -72,6 +72,9 @@ export interface Settings {
   theme: string;
   demoSeeded: boolean;
   onboarded: boolean;
+  remoteUrl: string;
+  remoteToken: string;
+  remoteLastSync: number;
 }
 
 export interface SettingsPatch {
@@ -81,6 +84,15 @@ export interface SettingsPatch {
   notifyOnRecovery?: boolean;
   theme?: string;
   onboarded?: boolean;
+  remoteUrl?: string;
+  remoteToken?: string;
+  remoteLastSync?: number;
+}
+
+export interface SyncResult {
+  imported: number;
+  skipped: number;
+  latest: number;
 }
 
 export interface CountRow {

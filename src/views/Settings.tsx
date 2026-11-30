@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { api, errMsg } from '../lib/api';
 import type { AppInfo, CollectorStatus, Settings } from '../lib/types';
+import { fmtTime } from '../components/charts';
 
 export default function SettingsView({
   settings,
@@ -18,11 +19,16 @@ export default function SettingsView({
 }) {
   const [port, setPort] = useState(settings.collectorPort);
   const [collectorOn, setCollectorOn] = useState(settings.collectorEnabled);
+  const [remoteUrl, setRemoteUrl] = useState(settings.remoteUrl);
+  const [remoteToken, setRemoteToken] = useState(settings.remoteToken);
+  const [syncing, setSyncing] = useState(false);
 
   // Re-sync the form when settings reload (e.g. after save elsewhere).
   useEffect(() => {
     setPort(settings.collectorPort);
     setCollectorOn(settings.collectorEnabled);
+    setRemoteUrl(settings.remoteUrl);
+    setRemoteToken(settings.remoteToken);
   }, [settings]);
 
   return (
@@ -107,6 +113,75 @@ export default function SettingsView({
             }
           >
             Save collector settings
+          </button>
+        </div>
+      </div>
+      <div className="card mt">
+        <h3>Remote collector (public sites)</h3>
+        <p style={{ color: 'var(--muted)', fontSize: 13 }}>
+          Run <code>wadev-collector-server</code> on your own server, point your public sites&apos;
+          snippet at it, then sync the hits into this app. See the README&apos;s Remote collector
+          section for setup.
+        </p>
+        <div className="form-row">
+          <label>
+            Server URL
+            <input
+              placeholder="https://hits.example.com:3416"
+              value={remoteUrl}
+              onChange={(e) => setRemoteUrl(e.target.value)}
+            />
+          </label>
+          <label>
+            Token (WADV_TOKEN)
+            <input
+              type="password"
+              placeholder="shared secret from your server"
+              value={remoteToken}
+              onChange={(e) => setRemoteToken(e.target.value)}
+            />
+          </label>
+        </div>
+        <p style={{ color: 'var(--muted)', fontSize: 12 }}>
+          {settings.remoteUrl
+            ? `Last sync imported hits through ${fmtTime(settings.remoteLastSync)}.`
+            : 'Not configured — syncing is disabled until you save a URL and token.'}
+        </p>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button
+            className="btn ghost"
+            onClick={() =>
+              api
+                .saveSettings({ remoteUrl, remoteToken })
+                .then(() => {
+                  toast('Remote collector saved.');
+                  onChanged();
+                })
+                .catch((e) => toast(`Save remote: ${errMsg(e)}`, true))
+            }
+          >
+            Save remote settings
+          </button>
+          <button
+            className="btn"
+            disabled={syncing || !settings.remoteUrl}
+            onClick={() => {
+              setSyncing(true);
+              toast('Syncing from remote collector…');
+              api
+                .remoteSync()
+                .then((r) => {
+                  onChanged();
+                  toast(
+                    `Synced ${r.imported.toLocaleString()} hits${r.skipped ? ` (${r.skipped} skipped)` : ''}.`,
+                    r.imported === 0 && r.skipped > 0,
+                  );
+                })
+                .catch((e) => toast(`Sync failed: ${errMsg(e)}`, true))
+                .finally(() => setSyncing(false));
+            }}
+          >
+            {syncing ? 'Syncing…' : '☁ Sync now'}
           </button>
         </div>
       </div>
