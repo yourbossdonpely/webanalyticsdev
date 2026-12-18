@@ -9,15 +9,27 @@
 Lightweight, cookieless web analytics plus website uptime monitoring —
 one fast standalone desktop app for Windows, macOS and Linux.
 
-[![CI](https://github.com/yourbossdonpely/webanalyticsdev/actions/workflows/ci.yml/badge.svg)](https://github.com/yourbossdonpely/webanalyticsdev/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/yourbossdonpely/webanalyticsdev)](https://github.com/yourbossdonpely/webanalyticsdev/releases)
-[![License: MIT](https://img.shields.io/badge/License-MIT-teal.svg)](LICENSE)
+[![CI](https://github.com/yourbossdonpely/webanalyticsdev/actions/workflows/ci.yml/badge.svg)](https://github.com/yourbossdonpely/webanalyticsdev/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Last commit](https://img.shields.io/github/last-commit/yourbossdonpely/webanalyticsdev)](https://github.com/yourbossdonpely/webanalyticsdev/commits/main)
+
+[![Tauri](https://img.shields.io/badge/Tauri-2-FFC131?logo=tauri&logoColor=black)](https://tauri.app/)
+[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Rust](https://img.shields.io/badge/Rust-stable-CE412B?logo=rust&logoColor=white)](https://www.rust-lang.org/)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blue)](https://github.com/yourbossdonpely/webanalyticsdev/releases)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](https://github.com/yourbossdonpely/webanalyticsdev/pulls)
 
 [Download](#-download) · [Features](#-features) · [Quick start](#-quick-start) · [How it works](#-how-it-works) · [Develop](#-develop)
 
 </div>
 
 ---
+
+![Web Analytics Dev dashboard](docs/screenshots/dashboard.png)
+
+<sub>Live dashboard with sample data — black-and-gold theme.</sub>
 
 ## 📥 Download
 
