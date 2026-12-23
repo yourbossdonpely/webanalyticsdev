@@ -387,6 +387,19 @@ body {
   backdrop-filter: var(--mg-blur-card);
 }
 
+.bulk-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  font-size: 13px;
+  background: var(--mg-card);
+  border: 1px solid var(--mg-border);
+  border-radius: 10px;
+}
+
 #filter-bar strong {
   color: var(--mg-text);
 }

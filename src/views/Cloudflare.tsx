@@ -25,6 +25,7 @@ export default function Cloudflare({
   const [accountFilter, setAccountFilter] = useState('');
   const [search, setSearch] = useState('');
   const [syncing, setSyncing] = useState<string | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const loadAccounts = () => {
     api
@@ -152,6 +153,29 @@ export default function Cloudflare({
       (!accountFilter || z.accountId === accountFilter),
   );
 
+  const toggleSelect = (id: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const bulkImport = (kind: string) => {
+    const ids = [...selected];
+    api
+      .importCfZones(ids, kind)
+      .then((r) => {
+        const parts = [`${r.created} added`, `${r.reused} already existed`];
+        if (r.failed.length > 0) parts.push(`${r.failed.length} failed`);
+        toast(`Bulk import: ${parts.join(', ')}.`, r.failed.length > 0);
+        setSelected(new Set());
+        loadZones(accountFilter || null);
+      })
+      .catch((e) => toast(`Bulk import: ${errMsg(e)}`, true));
+  };
+
   const troubled = accounts.filter((a) => a.lastStatus === 'revoked' || a.lastStatus === 'error');
 
   return (
@@ -166,7 +190,7 @@ export default function Cloudflare({
       </div>
 
       {troubled.length > 0 && (
-        <div className="card" style={{ borderColor: 'var(--down)' }}>
+        <div className="mg-card card" style={{ borderColor: 'var(--down)' }}>
           <h3>⚠ {troubled.length} account{troubled.length > 1 ? 's need' : ' needs'} attention</h3>
           {troubled.map((a) => (
             <div className="incident" key={a.id}>
@@ -181,7 +205,7 @@ export default function Cloudflare({
         </div>
       )}
 
-      <div className="card mt">
+      <div className="mg-card card mt">
         <h3>Accounts</h3>
         {accounts.length === 0 && (
           <p style={{ color: 'var(--muted)' }}>
@@ -233,7 +257,7 @@ export default function Cloudflare({
         })}
       </div>
 
-      <div className="card mt">
+      <div className="mg-card card mt">
         <h3>Websites</h3>
         <div className="form-row">
           <label>
@@ -255,6 +279,20 @@ export default function Cloudflare({
         <p style={{ color: 'var(--muted)', fontSize: 12 }}>
           {filtered.length} of {zones.length} zones
         </p>
+        {selected.size > 0 && (
+          <div className="bulk-bar">
+            {selected.size} selected:{' '}
+            <button className="btn xs" onClick={() => bulkImport('site')}>
+              Track selected
+            </button>{' '}
+            <button className="btn xs" onClick={() => bulkImport('monitor')}>
+              Monitor selected
+            </button>{' '}
+            <button className="btn xs ghost" onClick={() => setSelected(new Set())}>
+              ✕ clear
+            </button>
+          </div>
+        )}
         {filtered.length === 0 && (
           <p style={{ color: 'var(--muted)' }}>
             {zones.length === 0 ? 'No zones yet — sync an account to load them.' : 'No zones match the current filters.'}
@@ -262,9 +300,19 @@ export default function Cloudflare({
         )}
         {filtered.map((z) => (
           <div className="mon" key={z.id}>
+            <input
+              type="checkbox"
+              checked={selected.has(z.id)}
+              onChange={() => toggleSelect(z.id)}
+              aria-label={`Select ${z.name}`}
+            />
             <span className={`status-dot ${statusDot(z.status)}`} title={z.status} />
             <div className="mon-info">
-              <strong>{z.name}</strong>
+              <strong>
+                {z.name}{' '}
+                {z.siteId && <small style={{ color: 'var(--up)' }}>Tracked ✓</small>}{' '}
+                {z.monitorId && <small style={{ color: 'var(--up)' }}>Monitored ✓</small>}
+              </strong>
               <small>
                 {labelOf(z.accountId)} · {z.plan || 'plan unknown'}
                 {z.paused ? ' · paused' : ''} · synced {fmtTime(z.syncedAt)}
@@ -275,8 +323,15 @@ export default function Cloudflare({
                 className="btn xs ghost"
                 onClick={() => {
                   api
-                    .addSite(z.name, z.name)
-                    .then(() => toast(`Tracking ${z.name} — paste the snippet to start.`))
+                    .importCfZoneSite(z.id)
+                    .then((o) =>
+                      toast(
+                        o.created
+                          ? `Tracking ${z.name} — paste the snippet to start.`
+                          : `${z.name} is already tracked.`,
+                      ),
+                    )
+                    .then(() => loadZones(accountFilter || null))
                     .catch((e) => toast(`Track: ${errMsg(e)}`, true));
                 }}
               >
@@ -286,8 +341,15 @@ export default function Cloudflare({
                 className="btn xs ghost"
                 onClick={() => {
                   api
-                    .addMonitor(z.name, `https://${z.name}`, 60, 10000)
-                    .then(() => toast(`Monitoring ${z.name} — first check running…`))
+                    .importCfZoneMonitor(z.id)
+                    .then((o) =>
+                      toast(
+                        o.created
+                          ? `Monitoring ${z.name} — first check running…`
+                          : `${z.name} is already monitored.`,
+                      ),
+                    )
+                    .then(() => loadZones(accountFilter || null))
                     .catch((e) => toast(`Monitor: ${errMsg(e)}`, true));
                 }}
               >

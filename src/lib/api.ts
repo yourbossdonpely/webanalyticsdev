@@ -1,9 +1,9 @@
 // Web Analytics Dev by Don PELY — typed Tauri command wrappers.
 import { invoke } from '@tauri-apps/api/core';
 import type {
-  AnalyticsFilter, AppInfo, CfAccountView, CfSyncResult, CfZoneView, CheckRow, CollectorStatus,
-  DashboardData, ExportResult, Funnel, FunnelReport, FunnelStep, Incident, Monitor, MonitorPatch,
-  MonitorStats, RealtimeData, Settings, SettingsPatch, Site, SyncResult,
+  AnalyticsFilter, AppInfo, CfAccountView, CfBulkResult, CfImportOutcome, CfSyncResult, CfZoneView,
+  CheckRow, CollectorStatus, DashboardData, ExportResult, Funnel, FunnelReport, FunnelStep, Incident,
+  Monitor, MonitorPatch, MonitorStats, RealtimeData, Settings, SettingsPatch, Site, SyncResult,
 } from './types';
 
 export const api = {
@@ -45,6 +45,10 @@ export const api = {
   testCfAccount: (id: string) => invoke<boolean>('cf_account_test', { id }),
   listCfZones: (accountId: string | null) => invoke<CfZoneView[]>('cf_zones_list', { accountId }),
   syncCfZones: (accountId: string) => invoke<CfSyncResult>('cf_zones_sync', { accountId }),
+  importCfZoneSite: (zoneId: string) => invoke<CfImportOutcome>('cf_zone_import_site', { zoneId }),
+  importCfZoneMonitor: (zoneId: string) => invoke<CfImportOutcome>('cf_zone_import_monitor', { zoneId }),
+  importCfZones: (zoneIds: string[], kind: string) =>
+    invoke<CfBulkResult>('cf_zones_import', { zoneIds, kind }),
 
   getSettings: () => invoke<Settings>('settings_get'),
   saveSettings: (patch: SettingsPatch) => invoke<Settings>('settings_save', { patch }),

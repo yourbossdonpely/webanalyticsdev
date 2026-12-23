@@ -211,6 +211,17 @@ export interface CfSyncResult {
   removed: number;
 }
 
+export interface CfImportOutcome {
+  targetId: string;
+  created: boolean;
+}
+
+export interface CfBulkResult {
+  created: number;
+  reused: number;
+  failed: string[];
+}
+
 export interface FunnelStep {
   kind: 'page' | 'event';
   match: string;

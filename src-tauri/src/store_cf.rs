@@ -165,8 +165,6 @@ impl Store {
         Ok(pruned)
     }
 
-    // TODO(Task 5): consumed by import commands; remove allow then.
-    #[allow(dead_code)]
     pub fn link_cf_zone_site(&self, zone_row_id: &str, site_id: &str) -> Result<(), String> {
         let mut zones = self.list_cf_zones(None);
         if let Some(z) = zones.iter_mut().find(|z| z.id == zone_row_id) {
@@ -175,8 +173,6 @@ impl Store {
         self.save_cf_zone_list(&zones)
     }
 
-    // TODO(Task 5): consumed by import commands; remove allow then.
-    #[allow(dead_code)]
     pub fn link_cf_zone_monitor(&self, zone_row_id: &str, monitor_id: &str) -> Result<(), String> {
         let mut zones = self.list_cf_zones(None);
         if let Some(z) = zones.iter_mut().find(|z| z.id == zone_row_id) {
@@ -184,6 +180,94 @@ impl Store {
         }
         self.save_cf_zone_list(&zones)
     }
+
+    pub fn clear_cf_links_for_site(&self, site_id: &str) -> Result<(), String> {
+        let mut zones = self.list_cf_zones(None);
+        for z in zones.iter_mut().filter(|z| z.site_id.as_deref() == Some(site_id)) {
+            z.site_id = None;
+        }
+        self.save_cf_zone_list(&zones)
+    }
+
+    pub fn clear_cf_links_for_monitor(&self, monitor_id: &str) -> Result<(), String> {
+        let mut zones = self.list_cf_zones(None);
+        for z in zones.iter_mut().filter(|z| z.monitor_id.as_deref() == Some(monitor_id)) {
+            z.monitor_id = None;
+        }
+        self.save_cf_zone_list(&zones)
+    }
+
+    fn find_cf_zone(&self, zone_row_id: &str) -> Result<CfZone, String> {
+        self.list_cf_zones(None).into_iter().find(|z| z.id == zone_row_id).ok_or_else(|| "Zone not found — sync the account again.".to_string())
+    }
+
+    /// Import a zone as a tracked Site (dedupe by lowercased domain).
+    pub fn import_cf_zone_site(&self, zone_row_id: &str) -> Result<CfImportOutcome, String> {
+        let zone = self.find_cf_zone(zone_row_id)?;
+        let domain = zone.name.trim().to_lowercase();
+        if let Some(existing) = self.list_sites().into_iter().find(|s| s.domain == domain) {
+            self.link_cf_zone_site(&zone.id, &existing.id)?;
+            return Ok(CfImportOutcome { target_id: existing.id, created: false });
+        }
+        let site = self.add_site(&domain, &zone.name, "UTC")?;
+        self.link_cf_zone_site(&zone.id, &site.id)?;
+        Ok(CfImportOutcome { target_id: site.id, created: true })
+    }
+
+    /// Import a zone as an uptime Monitor on its apex URL (dedupe by URL).
+    pub fn import_cf_zone_monitor(&self, zone_row_id: &str) -> Result<CfImportOutcome, String> {
+        let zone = self.find_cf_zone(zone_row_id)?;
+        let url = format!("https://{}", zone.name.trim().to_lowercase());
+        if let Some(existing) = self.list_monitors().into_iter().find(|m| m.url.to_lowercase() == url) {
+            self.link_cf_zone_monitor(&zone.id, &existing.id)?;
+            return Ok(CfImportOutcome { target_id: existing.id, created: false });
+        }
+        let monitor = self.add_monitor(&zone.name, &url, 60, 10000, 200)?;
+        self.link_cf_zone_monitor(&zone.id, &monitor.id)?;
+        Ok(CfImportOutcome { target_id: monitor.id, created: true })
+    }
+
+    /// Bulk import; per-zone failures are collected, never fatal.
+    pub fn import_cf_zones(&self, zone_ids: &[String], kind: CfImportKind) -> CfBulkResult {
+        let mut out = CfBulkResult { created: 0, reused: 0, failed: vec![] };
+        for id in zone_ids {
+            let row = self.list_cf_zones(None).into_iter().find(|z| &z.id == id);
+            let Some(zone) = row else {
+                out.failed.push(id.clone());
+                continue;
+            };
+            let result = match kind {
+                CfImportKind::Site => self.import_cf_zone_site(&zone.id),
+                CfImportKind::Monitor => self.import_cf_zone_monitor(&zone.id),
+            };
+            match result {
+                Ok(o) => if o.created { out.created += 1 } else { out.reused += 1 },
+                Err(_) => out.failed.push(zone.name.clone()),
+            }
+        }
+        out
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CfImportKind {
+    Site,
+    Monitor,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CfImportOutcome {
+    pub target_id: String,
+    pub created: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CfBulkResult {
+    pub created: usize,
+    pub reused: usize,
+    pub failed: Vec<String>,
 }
 
 /// Move a legacy plaintext `remote_token` from settings.json into the vault.
@@ -236,6 +320,86 @@ mod tests {
     fn remove_missing_is_ok() {
         let store = test_store("accounts-missing");
         store.remove_cf_account("nope").expect("removing a missing account is a no-op");
+        let _ = fs::remove_dir_all(store.dir());
+    }
+
+    fn seeded_zone(store: &Store, domain: &str) -> String {
+        let acct = store.save_cf_account("A", "tok_x", None).unwrap();
+        let data = crate::cloudflare::CfZoneData {
+            zone_id: format!("z-{domain}"),
+            name: domain.to_string(),
+            status: "active".to_string(),
+            paused: false,
+            plan: "Free".to_string(),
+            name_servers: vec![],
+        };
+        store.upsert_cf_zones(&acct.id, vec![data]).unwrap();
+        store.list_cf_zones(Some(&acct.id))[0].id.clone()
+    }
+
+    #[test]
+    fn import_reuses_existing_site_case_insensitive() {
+        let store = test_store("import-site");
+        let site = store.add_site("Example.COM", "", "").unwrap();
+        let zone_row = seeded_zone(&store, "example.com");
+        let out = store.import_cf_zone_site(&zone_row).unwrap();
+        assert!(!out.created);
+        assert_eq!(out.target_id, site.id);
+        assert_eq!(store.list_sites().len(), 1);
+        let zone = store.list_cf_zones(None).into_iter().find(|z| z.id == zone_row).unwrap();
+        assert_eq!(zone.site_id.as_deref(), Some(site.id.as_str()));
+        let _ = fs::remove_dir_all(store.dir());
+    }
+
+    #[test]
+    fn import_creates_site_when_missing() {
+        let store = test_store("import-site-new");
+        let zone_row = seeded_zone(&store, "new.com");
+        let out = store.import_cf_zone_site(&zone_row).unwrap();
+        assert!(out.created);
+        assert_eq!(store.list_sites()[0].domain, "new.com");
+        let _ = fs::remove_dir_all(store.dir());
+    }
+
+    #[test]
+    fn import_reuses_existing_monitor_by_url() {
+        let store = test_store("import-mon");
+        let mon = store.add_monitor("m", "https://example.com", 60, 10000, 200).unwrap();
+        let zone_row = seeded_zone(&store, "example.com");
+        let out = store.import_cf_zone_monitor(&zone_row).unwrap();
+        assert!(!out.created);
+        assert_eq!(out.target_id, mon.id);
+        assert_eq!(store.list_monitors().len(), 1);
+        let _ = fs::remove_dir_all(store.dir());
+    }
+
+    #[test]
+    fn remove_site_and_monitor_clear_cf_links() {
+        let store = test_store("import-unlink");
+        let zone_row = seeded_zone(&store, "example.com");
+        let site_out = store.import_cf_zone_site(&zone_row).unwrap();
+        let mon_out = store.import_cf_zone_monitor(&zone_row).unwrap();
+        store.remove_site(&site_out.target_id).unwrap();
+        store.remove_monitor(&mon_out.target_id).unwrap();
+        let zone = store.list_cf_zones(None).into_iter().find(|z| z.id == zone_row).unwrap();
+        assert!(zone.site_id.is_none() && zone.monitor_id.is_none());
+        let _ = fs::remove_dir_all(store.dir());
+    }
+
+    #[test]
+    fn bulk_import_is_idempotent() {
+        let store = test_store("import-bulk");
+        let z1 = seeded_zone(&store, "a.com");
+        let z2 = seeded_zone(&store, "b.com");
+        let ids = vec![z1, z2];
+        let first = store.import_cf_zones(&ids, CfImportKind::Site);
+        assert_eq!((first.created, first.reused), (2, 0));
+        assert!(first.failed.is_empty());
+        let second = store.import_cf_zones(&ids, CfImportKind::Site);
+        assert_eq!((second.created, second.reused), (0, 2));
+        assert_eq!(store.list_sites().len(), 2);
+        let missing = store.import_cf_zones(&["nope".to_string()], CfImportKind::Site);
+        assert_eq!(missing.failed, vec!["nope".to_string()]);
         let _ = fs::remove_dir_all(store.dir());
     }
 

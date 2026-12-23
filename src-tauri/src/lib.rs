@@ -399,6 +399,40 @@ fn cf_zones_sync(state: State<'_, AppState>, account_id: String) -> Result<cloud
 }
 
 #[tauri::command]
+fn cf_zone_import_site(state: State<'_, AppState>, zone_id: String) -> Result<store_cf::CfImportOutcome, String> {
+    with_store(&state, |s| s.import_cf_zone_site(&zone_id))
+}
+
+#[tauri::command]
+fn cf_zone_import_monitor(state: State<'_, AppState>, app: AppHandle, zone_id: String) -> Result<store_cf::CfImportOutcome, String> {
+    let outcome = with_store(&state, |s| s.import_cf_zone_monitor(&zone_id))?;
+    if outcome.created {
+        // First check runs immediately on a background thread, like monitors_add.
+        let app_clone = app.clone();
+        let store_clone = state.store.clone();
+        let id = outcome.target_id.clone();
+        std::thread::spawn(move || {
+            let client = match reqwest::blocking::Client::builder().build() {
+                Ok(c) => c,
+                Err(_) => return,
+            };
+            monitor::run_check(&app_clone, &store_clone, &client, &id);
+        });
+    }
+    Ok(outcome)
+}
+
+#[tauri::command]
+fn cf_zones_import(state: State<'_, AppState>, zone_ids: Vec<String>, kind: String) -> Result<store_cf::CfBulkResult, String> {
+    let parsed = match kind.as_str() {
+        "site" => store_cf::CfImportKind::Site,
+        "monitor" => store_cf::CfImportKind::Monitor,
+        _ => return Err("Import kind must be \"site\" or \"monitor\".".to_string()),
+    };
+    with_store(&state, |s| Ok(s.import_cf_zones(&zone_ids, parsed)))
+}
+
+#[tauri::command]
 fn data_reset(state: State<'_, AppState>, app: AppHandle) -> Result<bool, String> {
     // Wipe the vault first: "Erase all data" must not leave tokens behind.
     // A failed delete of one entry must not abort deletion of the others.
@@ -547,7 +581,10 @@ pub fn run() {
             cf_account_remove,
             cf_account_test,
             cf_zones_list,
-            cf_zones_sync
+            cf_zones_sync,
+            cf_zone_import_site,
+            cf_zone_import_monitor,
+            cf_zones_import
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Web Analytics Dev");

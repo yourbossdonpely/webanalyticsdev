@@ -373,6 +373,7 @@ impl Store {
     pub fn remove_site(&self, id: &str) -> Result<Vec<Site>, String> {
         let sites: Vec<Site> = self.list_sites().into_iter().filter(|s| s.id != id).collect();
         self.write_doc("sites.json", &sites)?;
+        let _ = self.clear_cf_links_for_site(id);
         Ok(sites)
     }
 
@@ -549,6 +550,7 @@ impl Store {
     pub fn remove_monitor(&self, id: &str) -> Result<Vec<Monitor>, String> {
         let monitors: Vec<Monitor> = self.list_monitors().into_iter().filter(|m| m.id != id).collect();
         self.write_doc("monitors.json", &monitors)?;
+        let _ = self.clear_cf_links_for_monitor(id);
         let incidents: Vec<Incident> = self.list_incidents().into_iter().filter(|i| i.monitor_id != id).collect();
         self.write_doc("incidents.json", &incidents)?;
         Ok(monitors)
