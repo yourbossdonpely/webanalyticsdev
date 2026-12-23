@@ -179,6 +179,38 @@ export interface MonitorsUpdated {
   incidents: Incident[];
 }
 
+export interface CfAccountView {
+  id: string;
+  label: string;
+  tokenHint: string;
+  accountId: string | null;
+  addedAt: number;
+  lastStatus: string;
+  lastError: string | null;
+  lastSyncAt: number | null;
+}
+
+export interface CfZoneView {
+  id: string;
+  accountId: string;
+  zoneId: string;
+  name: string;
+  status: string;
+  paused: boolean;
+  plan: string;
+  nameServers: string[];
+  sslMode: string | null;
+  syncedAt: number;
+  siteId: string | null;
+  monitorId: string | null;
+}
+
+export interface CfSyncResult {
+  imported: number;
+  updated: number;
+  removed: number;
+}
+
 export interface FunnelStep {
   kind: 'page' | 'event';
   match: string;

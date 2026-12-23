@@ -1,9 +1,9 @@
 // Web Analytics Dev by Don PELY — typed Tauri command wrappers.
 import { invoke } from '@tauri-apps/api/core';
 import type {
-  AnalyticsFilter, AppInfo, CheckRow, CollectorStatus, DashboardData, ExportResult, Funnel,
-  FunnelReport, FunnelStep, Incident, Monitor, MonitorPatch, MonitorStats, RealtimeData,
-  Settings, SettingsPatch, Site, SyncResult,
+  AnalyticsFilter, AppInfo, CfAccountView, CfSyncResult, CfZoneView, CheckRow, CollectorStatus,
+  DashboardData, ExportResult, Funnel, FunnelReport, FunnelStep, Incident, Monitor, MonitorPatch,
+  MonitorStats, RealtimeData, Settings, SettingsPatch, Site, SyncResult,
 } from './types';
 
 export const api = {
@@ -37,6 +37,14 @@ export const api = {
   monitorChecks: (monitorId: string | null, hours: number) =>
     invoke<CheckRow[]>('monitors_checks', { monitorId, hours }),
   listIncidents: () => invoke<Incident[]>('incidents_list'),
+
+  listCfAccounts: () => invoke<CfAccountView[]>('cf_accounts_list'),
+  saveCfAccount: (label: string, token: string) =>
+    invoke<CfAccountView>('cf_account_save', { label, token }),
+  removeCfAccount: (id: string) => invoke<boolean>('cf_account_remove', { id }),
+  testCfAccount: (id: string) => invoke<boolean>('cf_account_test', { id }),
+  listCfZones: (accountId: string | null) => invoke<CfZoneView[]>('cf_zones_list', { accountId }),
+  syncCfZones: (accountId: string) => invoke<CfSyncResult>('cf_zones_sync', { accountId }),
 
   getSettings: () => invoke<Settings>('settings_get'),
   saveSettings: (patch: SettingsPatch) => invoke<Settings>('settings_save', { patch }),

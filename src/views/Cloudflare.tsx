@@ -1,0 +1,309 @@
+// Web Analytics Dev by Don PELY — Cloudflare accounts + unified zone dashboard.
+import { useEffect, useState } from 'react';
+import { ArrowSquareOut, Cloud, Plus, X } from '@phosphor-icons/react';
+import { api, errMsg } from '../lib/api';
+import type { CfAccountView, CfZoneView } from '../lib/types';
+import { fmtTime } from '../components/charts';
+
+function statusDot(status: string): string {
+  if (status === 'active') return 'up';
+  if (status === 'pending') return 'unknown';
+  return 'down';
+}
+
+export default function Cloudflare({
+  toast,
+  openModal,
+  closeModal,
+}: {
+  toast: (msg: string, isError?: boolean) => void;
+  openModal: (content: React.ReactNode) => void;
+  closeModal: () => void;
+}) {
+  const [accounts, setAccounts] = useState<CfAccountView[]>([]);
+  const [zones, setZones] = useState<CfZoneView[]>([]);
+  const [accountFilter, setAccountFilter] = useState('');
+  const [search, setSearch] = useState('');
+  const [syncing, setSyncing] = useState<string | null>(null);
+
+  const loadAccounts = () => {
+    api
+      .listCfAccounts()
+      .then(setAccounts)
+      .catch((e) => toast(`Load accounts: ${errMsg(e)}`, true));
+  };
+
+  const loadZones = (accountId: string | null) => {
+    api
+      .listCfZones(accountId || null)
+      .then(setZones)
+      .catch((e) => toast(`Load zones: ${errMsg(e)}`, true));
+  };
+
+  useEffect(() => {
+    loadAccounts();
+    loadZones(null);
+  }, []);
+
+  useEffect(() => {
+    loadZones(accountFilter || null);
+  }, [accountFilter]);
+
+  const labelOf = (accountId: string) =>
+    accounts.find((a) => a.id === accountId)?.label ?? 'Unknown account';
+
+  const syncAccount = (id: string) => {
+    setSyncing(id);
+    api
+      .syncCfZones(id)
+      .then((r) => {
+        toast(`Synced: ${r.imported} new, ${r.updated} updated, ${r.removed} removed.`);
+        loadAccounts();
+        loadZones(accountFilter || null);
+      })
+      .catch((e) => {
+        loadAccounts();
+        toast(`Sync failed: ${errMsg(e)}`, true);
+      })
+      .finally(() => setSyncing(null));
+  };
+
+  const showConnect = (presetLabel = '') => {
+    let label = presetLabel;
+    let token = '';
+    openModal(
+      <>
+        <h2>Connect Cloudflare account</h2>
+        <p style={{ color: 'var(--muted)' }}>
+          Create a token at <strong>dash.cloudflare.com → My Profile → API Tokens</strong> with
+          minimum scopes <code>Zone:Read</code> (list sites), <code>Zone Settings:Read</code> and{' '}
+          <code>DNS:Read</code>. Tokens stay in your OS keyring on this device only.
+        </p>
+        <div className="form-row">
+          <label>
+            Label
+            <input
+              placeholder="e.g. Client — Acme Corp"
+              defaultValue={presetLabel}
+              onChange={(e) => (label = e.target.value)}
+            />
+          </label>
+        </div>
+        <div className="form-row">
+          <label>
+            API token
+            <input
+              type="password"
+              placeholder="Paste API token"
+              autoComplete="off"
+              onChange={(e) => (token = e.target.value)}
+            />
+          </label>
+        </div>
+        <div className="modal-actions">
+          <button className="btn ghost" onClick={closeModal}>
+            Cancel
+          </button>
+          <button
+            className="btn"
+            onClick={() => {
+              api
+                .saveCfAccount(label, token)
+                .then((a) => {
+                  closeModal();
+                  toast(`Account "${a.label}" added — testing…`);
+                  loadAccounts();
+                  api
+                    .testCfAccount(a.id)
+                    .then(() => {
+                      toast(`Connected "${a.label}". Syncing zones…`);
+                      loadAccounts();
+                      syncAccount(a.id);
+                    })
+                    .catch((e) => {
+                      loadAccounts();
+                      toast(`Saved, but connection test failed: ${errMsg(e)}`, true);
+                    });
+                })
+                .catch((e) => toast(`Add account: ${errMsg(e)}`, true));
+            }}
+          >
+            Save + Connect
+          </button>
+        </div>
+      </>,
+    );
+  };
+
+  const reconnect = (a: CfAccountView) => {
+    api
+      .removeCfAccount(a.id)
+      .then(() => {
+        loadAccounts();
+        loadZones(accountFilter || null);
+        showConnect(a.label);
+      })
+      .catch((e) => toast(`Reconnect: ${errMsg(e)}`, true));
+  };
+
+  const filtered = zones.filter(
+    (z) =>
+      (!search || z.name.toLowerCase().includes(search.toLowerCase())) &&
+      (!accountFilter || z.accountId === accountFilter),
+  );
+
+  const troubled = accounts.filter((a) => a.lastStatus === 'revoked' || a.lastStatus === 'error');
+
+  return (
+    <>
+      <div className="view-title">
+        <h2>
+          <Cloud size={18} aria-hidden /> Cloudflare sites
+        </h2>
+        <button className="btn" onClick={() => showConnect()}>
+          <Plus size={14} aria-hidden /> Connect account
+        </button>
+      </div>
+
+      {troubled.length > 0 && (
+        <div className="card" style={{ borderColor: 'var(--down)' }}>
+          <h3>⚠ {troubled.length} account{troubled.length > 1 ? 's need' : ' needs'} attention</h3>
+          {troubled.map((a) => (
+            <div className="incident" key={a.id}>
+              <strong>{a.label}</strong> — {a.lastStatus === 'revoked' ? 'token expired or revoked' : a.lastError || 'sync error'}
+              <div style={{ marginTop: 6 }}>
+                <button className="btn xs ghost" onClick={() => reconnect(a)}>
+                  Reconnect
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="card mt">
+        <h3>Accounts</h3>
+        {accounts.length === 0 && (
+          <p style={{ color: 'var(--muted)' }}>
+            No Cloudflare accounts yet. Connect one to see every website in one place — then track
+            or monitor any zone in one click.
+          </p>
+        )}
+        {accounts.map((a) => {
+          const count = zones.filter((z) => z.accountId === a.id).length;
+          return (
+            <div className="mon" key={a.id}>
+              <span className={`status-dot ${a.lastStatus === 'ok' ? 'up' : a.lastStatus === 'unverified' ? 'unknown' : 'down'}`} />
+              <div className="mon-info">
+                <strong>{a.label}</strong>
+                <small>
+                  ••••{a.tokenHint} · {count} zones · synced {fmtTime(a.lastSyncAt)}
+                  {a.lastError && a.lastStatus !== 'ok' ? ` · ${a.lastError}` : ''}
+                </small>
+              </div>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button
+                  className="btn xs ghost"
+                  disabled={syncing === a.id}
+                  onClick={() => syncAccount(a.id)}
+                >
+                  {syncing === a.id ? 'Syncing…' : 'Sync now'}
+                </button>
+                <button
+                  className="btn xs danger"
+                  aria-label={`Remove ${a.label}`}
+                  title="Remove account"
+                  onClick={() => {
+                    if (confirm(`Remove "${a.label}"? Its token is deleted from this device. Imported sites and monitors stay.`)) {
+                      api
+                        .removeCfAccount(a.id)
+                        .then(() => {
+                          loadAccounts();
+                          loadZones(accountFilter || null);
+                        })
+                        .catch((e) => toast(`Remove account: ${errMsg(e)}`, true));
+                    }
+                  }}
+                >
+                  <X size={12} aria-hidden />
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="card mt">
+        <h3>Websites</h3>
+        <div className="form-row">
+          <label>
+            Search
+            <input placeholder="Search zones…" value={search} onChange={(e) => setSearch(e.target.value)} />
+          </label>
+          <label>
+            Account
+            <select value={accountFilter} onChange={(e) => setAccountFilter(e.target.value)}>
+              <option value="">All accounts ({zones.length})</option>
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <p style={{ color: 'var(--muted)', fontSize: 12 }}>
+          {filtered.length} of {zones.length} zones
+        </p>
+        {filtered.length === 0 && (
+          <p style={{ color: 'var(--muted)' }}>
+            {zones.length === 0 ? 'No zones yet — sync an account to load them.' : 'No zones match the current filters.'}
+          </p>
+        )}
+        {filtered.map((z) => (
+          <div className="mon" key={z.id}>
+            <span className={`status-dot ${statusDot(z.status)}`} title={z.status} />
+            <div className="mon-info">
+              <strong>{z.name}</strong>
+              <small>
+                {labelOf(z.accountId)} · {z.plan || 'plan unknown'}
+                {z.paused ? ' · paused' : ''} · synced {fmtTime(z.syncedAt)}
+              </small>
+            </div>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <button
+                className="btn xs ghost"
+                onClick={() => {
+                  api
+                    .addSite(z.name, z.name)
+                    .then(() => toast(`Tracking ${z.name} — paste the snippet to start.`))
+                    .catch((e) => toast(`Track: ${errMsg(e)}`, true));
+                }}
+              >
+                Track
+              </button>
+              <button
+                className="btn xs ghost"
+                onClick={() => {
+                  api
+                    .addMonitor(z.name, `https://${z.name}`, 60, 10000)
+                    .then(() => toast(`Monitoring ${z.name} — first check running…`))
+                    .catch((e) => toast(`Monitor: ${errMsg(e)}`, true));
+                }}
+              >
+                Monitor
+              </button>
+              <button
+                className="btn xs ghost"
+                title="Open in Cloudflare dashboard"
+                onClick={() => window.open(`https://dash.cloudflare.com/?to=/:account/${z.zoneId}`, '_blank')}
+              >
+                <ArrowSquareOut size={12} aria-hidden />
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
