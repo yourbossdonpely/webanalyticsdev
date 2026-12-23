@@ -223,6 +223,19 @@ export interface CfBulkResult {
   failed: string[];
 }
 
+export interface CfTraffic {
+  zoneTag: string;
+  requests: number;
+  visits: number;
+  bytes: number;
+  cachedPct: number;
+}
+
+export interface CfTrafficResult {
+  traffic: CfTraffic[];
+  stale: boolean;
+}
+
 export interface FunnelStep {
   kind: 'page' | 'event';
   match: string;

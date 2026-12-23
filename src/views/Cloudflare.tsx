@@ -2,8 +2,20 @@
 import { useEffect, useState } from 'react';
 import { ArrowSquareOut, Cloud, Plus, X } from '@phosphor-icons/react';
 import { api, errMsg } from '../lib/api';
-import type { CfAccountView, CfZoneView } from '../lib/types';
+import type { CfAccountView, CfTraffic, CfZoneView } from '../lib/types';
 import { fmtTime } from '../components/charts';
+
+function fmtBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  let v = bytes / 1024;
+  let u = 0;
+  while (v >= 1024 && u < units.length - 1) {
+    v /= 1024;
+    u += 1;
+  }
+  return `${v >= 100 ? Math.round(v) : Math.round(v * 10) / 10} ${units[u]}`;
+}
 
 function statusDot(status: string): string {
   if (status === 'active') return 'up';
@@ -39,6 +51,10 @@ export default function Cloudflare({
   const [healthFilter, setHealthFilter] = useState<HealthFilter>('all');
   const [syncing, setSyncing] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [trafficDays, setTrafficDays] = useState(7);
+  const [traffic, setTraffic] = useState<CfTraffic[] | null>(null);
+  const [trafficStale, setTrafficStale] = useState(false);
+  const [trafficLoading, setTrafficLoading] = useState(false);
 
   const loadAccounts = () => {
     api
@@ -62,6 +78,28 @@ export default function Cloudflare({
   useEffect(() => {
     loadZones(accountFilter || null);
   }, [accountFilter]);
+
+  const trafficAccountId = accountFilter || accounts[0]?.id || '';
+  useEffect(() => {
+    if (!trafficAccountId) {
+      setTraffic(null);
+      return;
+    }
+    setTrafficLoading(true);
+    api
+      .cfTraffic(trafficAccountId, trafficDays)
+      .then((r) => {
+        setTraffic(r.traffic);
+        setTrafficStale(r.stale);
+      })
+      .catch((e) => {
+        setTraffic(null);
+        if (!String(errMsg(e)).includes('sync zones first')) {
+          toast(`Traffic: ${errMsg(e)}`, true);
+        }
+      })
+      .finally(() => setTrafficLoading(false));
+  }, [trafficAccountId, trafficDays]);
 
   const labelOf = (accountId: string) =>
     accounts.find((a) => a.id === accountId)?.label ?? 'Unknown account';
@@ -399,6 +437,71 @@ export default function Cloudflare({
             </div>
           </div>
         ))}
+      </div>
+
+      <div className="mg-card card mt">
+        <h3>
+          Traffic{trafficAccountId ? ` · ${labelOf(trafficAccountId)}` : ''}{' '}
+          <small style={{ fontWeight: 400 }}>
+            <button className="btn xs ghost" disabled={trafficDays === 1} onClick={() => setTrafficDays(1)}>
+              24h
+            </button>{' '}
+            <button className="btn xs ghost" disabled={trafficDays === 7} onClick={() => setTrafficDays(7)}>
+              7d
+            </button>{' '}
+            <button className="btn xs ghost" disabled={trafficDays === 30} onClick={() => setTrafficDays(30)}>
+              30d
+            </button>
+          </small>
+        </h3>
+        {trafficLoading && <p style={{ color: 'var(--muted)' }}>Loading traffic…</p>}
+        {!trafficLoading && !traffic && (
+          <p style={{ color: 'var(--muted)' }}>
+            {trafficAccountId
+              ? 'No traffic yet — sync this account first, then traffic loads here.'
+              : 'Connect an account to see edge traffic.'}
+          </p>
+        )}
+        {!trafficLoading && traffic && traffic.length === 0 && (
+          <p style={{ color: 'var(--muted)' }}>No traffic data for this range.</p>
+        )}
+        {!trafficLoading && traffic && traffic.length > 0 && (
+          <>
+            {trafficStale && (
+              <p style={{ color: 'var(--warn)', fontSize: 12 }}>
+                Showing cached data — Cloudflare couldn't be reached.
+              </p>
+            )}
+            <table className="rows">
+              <tbody>
+                {traffic.map((t) => {
+                  const name = zones.find((z) => z.zoneId === t.zoneTag)?.name ?? t.zoneTag;
+                  return (
+                    <tr key={t.zoneTag}>
+                      <td>{name}</td>
+                      <td className="num">
+                        {t.requests.toLocaleString()} req · {t.visits.toLocaleString()} visits ·{' '}
+                        {fmtBytes(t.bytes)} · {t.cachedPct}% cached
+                      </td>
+                    </tr>
+                  );
+                })}
+                <tr>
+                  <td>
+                    <strong>Total</strong>
+                  </td>
+                  <td className="num">
+                    <strong>
+                      {traffic.reduce((a, t) => a + t.requests, 0).toLocaleString()} req ·{' '}
+                      {traffic.reduce((a, t) => a + t.visits, 0).toLocaleString()} visits ·{' '}
+                      {fmtBytes(traffic.reduce((a, t) => a + t.bytes, 0))}
+                    </strong>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </>
+        )}
       </div>
     </>
   );

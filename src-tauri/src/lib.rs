@@ -432,6 +432,39 @@ fn cf_zones_import(state: State<'_, AppState>, zone_ids: Vec<String>, kind: Stri
     with_store(&state, |s| Ok(s.import_cf_zones(&zone_ids, parsed)))
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CfTrafficResult {
+    traffic: Vec<cloudflare::CfTraffic>,
+    stale: bool,
+}
+
+#[tauri::command]
+fn cf_traffic(state: State<'_, AppState>, account_id: String, days: u32) -> Result<CfTrafficResult, String> {
+    let days = days.clamp(1, 90);
+    // Phase 1 (locked, fast): snapshot cached zone tags + traffic cache.
+    let (tags, cache) = with_store(&state, |s| {
+        let tags: Vec<String> = s.list_cf_zones(Some(&account_id)).into_iter().map(|z| z.zone_id).collect();
+        Ok((tags, s.read_cf_traffic()))
+    })?;
+    if tags.is_empty() {
+        return Err("No cached zones for this account — sync zones first.".to_string());
+    }
+    // Phase 2 (unlocked): token + GraphQL fetch.
+    let token = state.secrets.get_cf_token(&account_id).map_err(|e| e.to_string())?
+        .ok_or_else(|| "No token stored for this account — reconnect it.".to_string())?;
+    let client = cloudflare::CfClient::new(&token)?;
+    let now = store::now_ms();
+    let resolved = cloudflare::resolve_traffic(&tags, &cache, days, now, |missing| client.zone_traffic(missing, days));
+    // Phase 3 (locked, fast): persist fresh rows.
+    with_store(&state, |s| {
+        for row in &resolved.fresh {
+            s.write_cf_traffic_row(&row.zone_tag, days, row.clone(), now)?;
+        }
+        Ok(CfTrafficResult { traffic: resolved.rows, stale: resolved.stale })
+    })
+}
+
 #[tauri::command]
 fn data_reset(state: State<'_, AppState>, app: AppHandle) -> Result<bool, String> {
     // Wipe the vault first: "Erase all data" must not leave tokens behind.
@@ -584,7 +617,8 @@ pub fn run() {
             cf_zones_sync,
             cf_zone_import_site,
             cf_zone_import_monitor,
-            cf_zones_import
+            cf_zones_import,
+            cf_traffic
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Web Analytics Dev");

@@ -37,6 +37,76 @@ pub struct CfSyncResult {
     pub removed: usize,
 }
 
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CfTraffic {
+    pub zone_tag: String,
+    pub requests: u64,
+    pub visits: u64,
+    pub bytes: u64,
+    pub cached_pct: f64,
+}
+
+pub const TRAFFIC_TTL_MS: i64 = 3600_000;
+
+pub fn traffic_cache_key(zone_tag: &str, days: u32) -> String {
+    format!("{zone_tag}:{days}")
+}
+
+#[derive(Debug)]
+pub struct TrafficResolved {
+    pub rows: Vec<CfTraffic>,
+    pub stale: bool,
+    pub fresh: Vec<CfTraffic>,
+}
+
+/// Pure cache/fetch orchestration: serve fresh cache, fetch the rest, fall
+/// back to stale cache on fetch failure (dropping tags with no data at all).
+/// `fetch` receives exactly the stale+missing tags, in input order.
+pub fn resolve_traffic<F>(
+    tags: &[String],
+    cache: &std::collections::HashMap<String, crate::store_cf::CfTrafficCacheEntry>,
+    days: u32,
+    now_ms: i64,
+    fetch: F,
+) -> TrafficResolved
+where
+    F: FnOnce(&[String]) -> Result<Vec<CfTraffic>, String>,
+{
+    let mut fresh_map: std::collections::HashMap<String, CfTraffic> = std::collections::HashMap::new();
+    let mut missing: Vec<String> = vec![];
+    for t in tags {
+        match cache.get(&traffic_cache_key(t, days)) {
+            Some(e) if now_ms - e.fetched_at < TRAFFIC_TTL_MS => {
+                fresh_map.insert(t.clone(), e.traffic.clone());
+            }
+            _ => missing.push(t.clone()),
+        }
+    }
+    if missing.is_empty() {
+        let rows: Vec<CfTraffic> = tags.iter().filter_map(|t| fresh_map.remove(t)).collect();
+        return TrafficResolved { rows, stale: false, fresh: vec![] };
+    }
+    match fetch(&missing) {
+        Ok(fetched) => {
+            for r in &fetched {
+                fresh_map.insert(r.zone_tag.clone(), r.clone());
+            }
+            let rows: Vec<CfTraffic> = tags.iter().filter_map(|t| fresh_map.remove(t)).collect();
+            TrafficResolved { rows, stale: false, fresh: fetched }
+        }
+        Err(_) => {
+            for t in &missing {
+                if let Some(e) = cache.get(&traffic_cache_key(t, days)) {
+                    fresh_map.insert(t.clone(), e.traffic.clone());
+                }
+            }
+            let rows: Vec<CfTraffic> = tags.iter().filter_map(|t| fresh_map.remove(t)).collect();
+            TrafficResolved { rows, stale: true, fresh: vec![] }
+        }
+    }
+}
+
 #[derive(Debug, Deserialize)]
 struct CfApiError {
     #[serde(default)]
@@ -206,6 +276,113 @@ impl CfClient {
     /// Returns the token id on success (usable as an account label hint).
     pub fn verify(&self) -> Result<String, String> {
         self.get_json::<CfVerifyResult>("/user/tokens/verify").map(|r| r.id).map_err(|e| e.message())
+    }
+
+    /// Per-zone traffic over the last `days` days (chunked to 10 zones/call).
+    /// Zones with no usable groups are excluded (per-zone degrade).
+    pub fn zone_traffic(&self, zone_tags: &[String], days: u32) -> Result<Vec<CfTraffic>, String> {
+        let mut all = vec![];
+        for chunk in zone_tags.chunks(10) {
+            all.extend(self.zone_traffic_chunk(chunk, days)?);
+        }
+        Ok(all)
+    }
+
+    fn zone_traffic_chunk(&self, zone_tags: &[String], days: u32) -> Result<Vec<CfTraffic>, String> {
+        const QUERY: &str = "query($zoneTags:[String!],$start:Time,$end:Time){viewer{zones(filter:{zoneTag_in:$zoneTags}){zoneTag,httpRequestsAdaptiveGroups(limit:100,filter:{datetime_geq:$start,datetime_lt:$end}){count,dimensions{date},sum{edgeResponseBytes,cachedBytes},uniq{uniques}}}}}";
+        let now = crate::store::now_ms();
+        let start = now - (days as i64).clamp(1, 90) * 86_400_000;
+        let body = serde_json::json!({
+            "query": QUERY,
+            "variables": {
+                "zoneTags": zone_tags,
+                "start": crate::analytics::iso_utc(start),
+                "end": crate::analytics::iso_utc(now),
+            },
+        });
+        let res = self
+            .client
+            .post(format!("{}/graphql", self.base))
+            .bearer_auth(self.token.expose_secret())
+            .json(&body)
+            .send()
+            .map_err(|e| format!("Couldn't reach Cloudflare — check your connection ({e})."))?;
+        let status = res.status().as_u16();
+        let text = res.text().unwrap_or_default();
+        if !(200..300).contains(&status) {
+            return Err(map_cf_error(status, &text));
+        }
+        #[derive(serde::Deserialize, Default)]
+        #[serde(rename_all = "camelCase", default)]
+        struct GqlSum {
+            edge_response_bytes: u64,
+            cached_bytes: u64,
+        }
+        #[derive(serde::Deserialize, Default)]
+        #[serde(rename_all = "camelCase", default)]
+        struct GqlUniq {
+            uniques: u64,
+        }
+        #[derive(serde::Deserialize, Default)]
+        #[serde(rename_all = "camelCase", default)]
+        struct GqlGroup {
+            count: u64,
+            sum: GqlSum,
+            uniq: GqlUniq,
+        }
+        #[derive(serde::Deserialize, Default)]
+        #[serde(rename_all = "camelCase", default)]
+        struct GqlZone {
+            zone_tag: Option<String>,
+            http_requests_adaptive_groups: Vec<GqlGroup>,
+        }
+        #[derive(serde::Deserialize, Default)]
+        struct GqlViewer {
+            #[serde(default)]
+            zones: Vec<GqlZone>,
+        }
+        #[derive(serde::Deserialize, Default)]
+        struct GqlData {
+            #[serde(default)]
+            viewer: GqlViewer,
+        }
+        #[derive(serde::Deserialize, Default)]
+        struct GqlError {
+            #[serde(default)]
+            message: String,
+        }
+        #[derive(serde::Deserialize, Default)]
+        struct GqlResponse {
+            #[serde(default)]
+            data: Option<GqlData>,
+            #[serde(default)]
+            errors: Vec<GqlError>,
+        }
+        let parsed: GqlResponse = serde_json::from_str(&text)
+            .map_err(|_| "Cloudflare returned data we couldn't read.".to_string())?;
+        if !parsed.errors.is_empty() {
+            let joined = parsed.errors.iter().map(|e| e.message.as_str()).collect::<Vec<_>>().join("; ").to_lowercase();
+            if joined.contains("permission") || joined.contains("authoriz") || joined.contains("auth") {
+                return Err("Token lacks permission — add the Zone Analytics: Read scope to see traffic.".to_string());
+            }
+            let first = parsed.errors.into_iter().next().map(|e| e.message).unwrap_or_default();
+            return Err(format!("Cloudflare traffic query failed: {}.", first.chars().take(160).collect::<String>()));
+        }
+        let zones = parsed.data.map(|d| d.viewer.zones).unwrap_or_default();
+        let mut out = vec![];
+        for z in zones {
+            let Some(tag) = z.zone_tag else { continue };
+            if z.http_requests_adaptive_groups.is_empty() {
+                continue;
+            }
+            let requests: u64 = z.http_requests_adaptive_groups.iter().map(|g| g.count).sum();
+            let visits: u64 = z.http_requests_adaptive_groups.iter().map(|g| g.uniq.uniques).sum();
+            let bytes: u64 = z.http_requests_adaptive_groups.iter().map(|g| g.sum.edge_response_bytes).sum();
+            let cached: u64 = z.http_requests_adaptive_groups.iter().map(|g| g.sum.cached_bytes).sum();
+            let cached_pct = if bytes == 0 { 0.0 } else { (cached as f64 / bytes as f64 * 1000.0).round() / 10.0 };
+            out.push(CfTraffic { zone_tag: tag, requests, visits, bytes, cached_pct });
+        }
+        Ok(out)
     }
 
     pub fn list_zones_page(&self, page: u64) -> Result<(Vec<CfZoneData>, u64), String> {
@@ -430,6 +607,109 @@ mod tests {
         let s = client_for(&base, "good").zone_settings("zone1").expect("settings fetch");
         assert_eq!(s.ssl_mode, "full");
         assert!(!s.development_mode);
+    }
+
+    /// GraphQL stub returning a fixed body for POST /graphql.
+    fn stub_gql(body: &'static str) -> String {
+        let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let addr = server.server_addr();
+        std::thread::spawn(move || {
+            for req in server.incoming_requests() {
+                let _ = req.respond(tiny_http::Response::from_string(body));
+            }
+        });
+        format!("http://{addr}")
+    }
+
+    fn gql_fixture() -> &'static str {
+        r#"{"data":{"viewer":{"zones":[
+          {"zoneTag":"tagA","httpRequestsAdaptiveGroups":[
+            {"count":100,"sum":{"edgeResponseBytes":10000,"cachedBytes":6000},"uniq":{"uniques":80}},
+            {"count":50,"sum":{"edgeResponseBytes":5000,"cachedBytes":5000},"uniq":{"uniques":10}}
+          ]},
+          {"zoneTag":"tagB","httpRequestsAdaptiveGroups":[
+            {"count":200,"sum":{"edgeResponseBytes":40000,"cachedBytes":0},"uniq":{"uniques":150}}
+          ]}
+        ]}}}"#
+    }
+
+    #[test]
+    fn graphql_parses_traffic_groups() {
+        let base = stub_gql(gql_fixture());
+        let out = client_for(&base, "good")
+            .zone_traffic(&["tagA".to_string(), "tagB".to_string()], 7)
+            .expect("traffic parses");
+        assert_eq!(out.len(), 2);
+        let a = out.iter().find(|t| t.zone_tag == "tagA").unwrap();
+        assert_eq!((a.requests, a.visits, a.bytes), (150, 90, 15000));
+        assert_eq!(a.cached_pct, 73.3);
+        let b = out.iter().find(|t| t.zone_tag == "tagB").unwrap();
+        assert_eq!(b.cached_pct, 0.0);
+    }
+
+    #[test]
+    fn traffic_degrades_per_zone_on_missing_fields() {
+        let base = stub_gql(
+            r#"{"data":{"viewer":{"zones":[
+              {"zoneTag":"tagA","httpRequestsAdaptiveGroups":[]},
+              {"zoneTag":"tagB"}
+            ]}}}"#,
+        );
+        let out = client_for(&base, "good")
+            .zone_traffic(&["tagA".to_string(), "tagB".to_string()], 7)
+            .expect("partial data still returns");
+        assert!(out.is_empty(), "zones without groups are excluded, got {out:?}");
+    }
+
+    #[test]
+    fn graphql_auth_error_names_analytics_scope() {
+        let base = stub_gql(r#"{"errors":[{"message":"not authorized: missing permission"}]}"#);
+        let err = client_for(&base, "good")
+            .zone_traffic(&["tagA".to_string()], 7)
+            .expect_err("auth error fails");
+        assert!(err.contains("Zone Analytics: Read"), "got: {err}");
+    }
+
+    #[test]
+    fn resolve_traffic_ttl_and_stale_fallback() {
+        use crate::store_cf::CfTrafficCacheEntry;
+        use std::collections::HashMap;
+        let now = 1_700_000_000_000i64;
+        let row = |tag: &str, requests: u64| CfTraffic {
+            zone_tag: tag.to_string(),
+            requests,
+            visits: 1,
+            bytes: 1,
+            cached_pct: 0.0,
+        };
+        let mut cache = HashMap::new();
+        cache.insert("tagA:7".to_string(), CfTrafficCacheEntry { fetched_at: now - 1000, traffic: row("tagA", 10) });
+        cache.insert("tagB:7".to_string(), CfTrafficCacheEntry { fetched_at: now - 2 * 3600_000, traffic: row("tagB", 20) });
+        let tags = ["tagA".to_string(), "tagB".to_string(), "tagC".to_string()];
+
+        // Fresh hit: only stale+missing are fetched.
+        let calls = std::sync::Mutex::new(vec![]);
+        let resolved = resolve_traffic(&tags, &cache, 7, now, |missing| {
+            calls.lock().unwrap().push(missing.to_vec());
+            Ok(missing.iter().map(|t| row(t, 99)).collect())
+        });
+        assert_eq!(calls.lock().unwrap().len(), 1);
+        let fetched_tags: Vec<String> = {
+            let mut v = calls.lock().unwrap()[0].clone();
+            v.sort();
+            v
+        };
+        assert_eq!(fetched_tags, vec!["tagB".to_string(), "tagC".to_string()]);
+        assert!(!resolved.stale);
+        assert_eq!(resolved.rows.iter().map(|r| r.zone_tag.clone()).collect::<Vec<_>>(), vec!["tagA", "tagB", "tagC"]);
+        assert_eq!(resolved.rows[0].requests, 10); // cached value kept
+        assert_eq!(resolved.fresh.len(), 2);
+
+        // Fetch failure: stale cache served with stale=true; uncached tag dropped.
+        let resolved = resolve_traffic(&tags, &cache, 7, now, |_| Err("boom".to_string()));
+        assert!(resolved.stale);
+        assert_eq!(resolved.rows.len(), 2);
+        assert!(resolved.fresh.is_empty());
     }
 
     #[test]

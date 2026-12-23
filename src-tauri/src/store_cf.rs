@@ -279,6 +279,37 @@ pub struct CfBulkResult {
     pub failed: Vec<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CfTrafficCacheEntry {
+    pub fetched_at: i64,
+    pub traffic: crate::cloudflare::CfTraffic,
+}
+
+impl Store {
+    pub fn read_cf_traffic(&self) -> std::collections::HashMap<String, CfTrafficCacheEntry> {
+        self.read_doc("cf_traffic_cache.json")
+    }
+
+    fn save_cf_traffic(&self, cache: &std::collections::HashMap<String, CfTrafficCacheEntry>) -> Result<(), String> {
+        self.write_doc("cf_traffic_cache.json", cache)
+    }
+
+    pub fn write_cf_traffic_row(&self, zone_tag: &str, days: u32, traffic: crate::cloudflare::CfTraffic, now_ms: i64) -> Result<(), String> {
+        let mut cache = self.read_cf_traffic();
+        cache.insert(crate::cloudflare::traffic_cache_key(zone_tag, days), CfTrafficCacheEntry { fetched_at: now_ms, traffic });
+        // Bound growth: keep the newest 2000 entries.
+        if cache.len() > 2000 {
+            let mut keys: Vec<(String, i64)> = cache.iter().map(|(k, v)| (k.clone(), v.fetched_at)).collect();
+            keys.sort_by_key(|(_, t)| *t);
+            for (k, _) in keys.iter().take(cache.len() - 2000) {
+                cache.remove(k);
+            }
+        }
+        self.save_cf_traffic(&cache)
+    }
+}
+
 /// Move a legacy plaintext `remote_token` from settings.json into the vault.
 /// Returns true when a migration actually happened. Idempotent.
 pub fn migrate_remote_token_to_keyring<S: SecretStore>(store: &Store, secrets: &Secrets<S>) -> Result<bool, String> {
