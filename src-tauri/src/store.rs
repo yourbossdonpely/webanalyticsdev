@@ -673,7 +673,7 @@ impl Store {
     pub fn reset_all(&self) {
         // Preserve the seed flag so wiping data doesn't resurrect the demo on restart.
         let seeded = self.get_settings().demo_seeded;
-        for name in ["sites.json", "monitors.json", "incidents.json", "settings.json", "funnels.json", "cloudflare_accounts.json", "cf_zones.json", "events.jsonl", "checks.jsonl"] {
+        for name in ["sites.json", "monitors.json", "incidents.json", "settings.json", "funnels.json", "cloudflare_accounts.json", "cf_zones.json", "cf_traffic_cache.json", "events.jsonl", "checks.jsonl"] {
             let _ = fs::remove_file(self.file(name));
         }
         if seeded {

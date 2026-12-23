@@ -10,6 +10,15 @@ All notable changes to Web Analytics Dev by Don PELY.
   binary (per-OS builds attached to releases), token-guarded sync into the
   desktop app (Settings → Sync now), remote tracker snippets (Sites → ☁
   Snippet), site allowlist and keep-all server log.
+- Cloudflare integration: connect multiple accounts via API tokens (OS-keyring
+  vault), unified multi-account zone dashboard with search/filter/sync,
+  one-click Track/Monitor import with bulk actions and link badges, zone
+  health (status/SSL/paused/dev-mode) with Uptime badges, and a read-only
+  GraphQL traffic snapshot per zone (24h/7d/30d) with hourly cache.
+
+### Fixed
+
+- Remote-collector token migrated from plaintext JSON to the OS keyring.
 
 ## [0.1.5] - 2026-11-29
 

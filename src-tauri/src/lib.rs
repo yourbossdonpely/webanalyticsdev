@@ -450,12 +450,21 @@ fn cf_traffic(state: State<'_, AppState>, account_id: String, days: u32) -> Resu
     if tags.is_empty() {
         return Err("No cached zones for this account — sync zones first.".to_string());
     }
-    // Phase 2 (unlocked): token + GraphQL fetch.
-    let token = state.secrets.get_cf_token(&account_id).map_err(|e| e.to_string())?
-        .ok_or_else(|| "No token stored for this account — reconnect it.".to_string())?;
-    let client = cloudflare::CfClient::new(&token)?;
+    // Phase 2 (unlocked): token is optional — fresh cache serves without one.
+    let token = state.secrets.get_cf_token(&account_id).map_err(|e| e.to_string())?;
+    let client = match token {
+        Some(t) => Some(cloudflare::CfClient::new(&t)?),
+        None => None,
+    };
     let now = store::now_ms();
-    let resolved = cloudflare::resolve_traffic(&tags, &cache, days, now, |missing| client.zone_traffic(missing, days));
+    let resolved = cloudflare::resolve_traffic(&tags, &cache, days, now, |missing| match &client {
+        Some(c) => c.zone_traffic(missing, days),
+        None => Err("No token stored for this account — reconnect it.".to_string()),
+    });
+    if resolved.rows.is_empty() {
+        // Nothing to show at all: surface the fetch error instead of an empty stale shell.
+        return Err(resolved.fetch_error.unwrap_or_else(|| "No traffic data available.".to_string()));
+    }
     // Phase 3 (locked, fast): persist fresh rows.
     with_store(&state, |s| {
         for row in &resolved.fresh {

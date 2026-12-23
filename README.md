@@ -31,6 +31,10 @@ one fast standalone desktop app for Windows, macOS and Linux.
 
 <sub>Frosted-glass dashboard with sample data — light and dark themes.</sub>
 
+![Cloudflare multi-account dashboard](docs/screenshots/cloudflare.png)
+
+<sub>Cloudflare view: every website across all connected accounts, with health and one-click import.</sub>
+
 > **Design: macOS 27 frosted-glass** (light + dark, follows the OS by default).
 > Port plan and results: [`docs/FROSTED-GLASS-PORT.md`](docs/FROSTED-GLASS-PORT.md),
 > evidence in [`docs/PORT-EVIDENCE.md`](docs/PORT-EVIDENCE.md). Read
@@ -72,6 +76,13 @@ No admin rights, no cloud account, no Docker — just install and run.
 - Native desktop notification the moment a site goes down — and when it recovers
 - 24h uptime %, latency, per-check history timeline, incident log
 - Monitoring keeps running in the system tray when the window is closed
+
+**🟧 Cloudflare integration**
+
+- Connect one or more accounts with API tokens (stored in your OS keyring, never in files)
+- Every website across all accounts in one dashboard: status, plan, SSL, paused/pending health
+- One-click Track (analytics) and Monitor (uptime) per zone, with bulk import
+- Read-only edge traffic snapshot per zone (requests, visits, bandwidth, cache %)
 
 **☁️ Remote collector for public sites**
 
@@ -123,6 +134,34 @@ public website, run the remote collector on a server instead:
 5. **Sync:** Settings → Sync now imports every new hit (resumable; the server
    keeps its full log, so you can always re-import).
 
+## 🟧 Cloudflare: connect your accounts
+
+Paste API tokens from one or more Cloudflare accounts and the app lists every
+website (zone) in one dashboard — then track or monitor any of them in one click.
+
+1. **Create a token** at dash.cloudflare.com → My Profile → API Tokens →
+   Create Token, with these minimum scopes (read-only; the app never changes
+   anything in Cloudflare):
+   - `Zone / Zone: Read` — list your websites (required)
+   - `Zone / Zone Settings: Read` — SSL mode + development-mode badges
+   - `Zone / DNS: Read` — reserved for upcoming DNS views
+   - `Zone / Analytics: Read` — edge traffic snapshot
+   > Use an **API Token**, not the legacy Global API Key (which is full access
+   > to everything). One token per Cloudflare user — add a second token for a
+   > second user/account group.
+2. **Connect it** in the app: Cloudflare view → Connect account → paste the
+   label + token → Save + Connect (the app verifies it immediately).
+3. **Sync zones**, then per zone: **Track** (creates a Site + snippet flow),
+   **Monitor** (creates an uptime monitor with an immediate first check), or
+   bulk-select many at once. Badges show what's linked; removing a connection
+   never deletes your sites or monitors.
+4. **Traffic tab** per account shows edge requests/visits/bandwidth/cache %
+   for 24h/7d/30d, cached hourly and viewable offline with a stale marker.
+
+Security: tokens live only in your OS credential store (Windows Credential
+Manager, macOS Keychain, Linux Secret Service); the UI can write but never
+read them back, and Erase all data wipes them too.
+
 ## 🧭 How it works
 
 ```
@@ -167,7 +206,8 @@ npx tauri dev        # run with hot reload
 Analytics Pulse Icon.png   official app icon (source for all platform icons)
 tracker/t.js            the cookieless tracker (embedded into the app binary)
 src/                    React + TypeScript dashboard (Vite)
-src-tauri/              Rust backend: store, analytics, collector, monitor, tray
+src-tauri/              Rust backend: store, analytics, collector, monitor, tray,
+                      secrets (OS keyring), cloudflare (REST + GraphQL), store_cf
   icons/                platform icons generated from the official icon (ico, icns, png sets)
 collector-server/       standalone remote collector binary (self-hosted, 24/7 ingest)
 .github/workflows/      ci.yml (test+build) and release.yml (tagged multi-OS bundles)

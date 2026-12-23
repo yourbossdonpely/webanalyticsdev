@@ -58,6 +58,7 @@ pub struct TrafficResolved {
     pub rows: Vec<CfTraffic>,
     pub stale: bool,
     pub fresh: Vec<CfTraffic>,
+    pub fetch_error: Option<String>,
 }
 
 /// Pure cache/fetch orchestration: serve fresh cache, fetch the rest, fall
@@ -85,7 +86,7 @@ where
     }
     if missing.is_empty() {
         let rows: Vec<CfTraffic> = tags.iter().filter_map(|t| fresh_map.remove(t)).collect();
-        return TrafficResolved { rows, stale: false, fresh: vec![] };
+        return TrafficResolved { rows, stale: false, fresh: vec![], fetch_error: None };
     }
     match fetch(&missing) {
         Ok(fetched) => {
@@ -93,16 +94,16 @@ where
                 fresh_map.insert(r.zone_tag.clone(), r.clone());
             }
             let rows: Vec<CfTraffic> = tags.iter().filter_map(|t| fresh_map.remove(t)).collect();
-            TrafficResolved { rows, stale: false, fresh: fetched }
+            TrafficResolved { rows, stale: false, fresh: fetched, fetch_error: None }
         }
-        Err(_) => {
+        Err(e) => {
             for t in &missing {
                 if let Some(e) = cache.get(&traffic_cache_key(t, days)) {
                     fresh_map.insert(t.clone(), e.traffic.clone());
                 }
             }
             let rows: Vec<CfTraffic> = tags.iter().filter_map(|t| fresh_map.remove(t)).collect();
-            TrafficResolved { rows, stale: true, fresh: vec![] }
+            TrafficResolved { rows, stale: true, fresh: vec![], fetch_error: Some(e) }
         }
     }
 }
@@ -710,6 +711,7 @@ mod tests {
         assert!(resolved.stale);
         assert_eq!(resolved.rows.len(), 2);
         assert!(resolved.fresh.is_empty());
+        assert_eq!(resolved.fetch_error.as_deref(), Some("boom"));
     }
 
     #[test]

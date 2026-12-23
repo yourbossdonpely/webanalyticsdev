@@ -4,8 +4,7 @@
 //! the OS credential store — never in plaintext JSON, logs, or the webview.
 //! Metadata (labels, last-4 hints) lives in JSON; see `store_cf.rs`.
 
-// TODO(Task 2): remove once account commands consume this module.
-#![allow(dead_code)]
+
 
 use secrecy::{ExposeSecret, SecretString};
 #[cfg(test)]
