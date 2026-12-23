@@ -15,7 +15,9 @@ jobs:
         include:
           - os: windows-latest
             args: ''
-          - os: macos-latest
+          # Pinned: macos-latest was cancelling every mac job with zero steps
+          # (Dec 2026); macos-15 verified green. Revisit the pin periodically.
+          - os: macos-15
             # One universal binary: Apple Silicon + Intel Macs.
             args: '--target universal-apple-darwin'
           - os: ubuntu-latest
