@@ -35,6 +35,9 @@ pub struct CfSyncResult {
     pub imported: usize,
     pub updated: usize,
     pub removed: usize,
+    /// True when the account exceeded MAX_PAGES and the listing is partial.
+    /// Prune is skipped in that case so unseen rows are never deleted.
+    pub truncated: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -418,18 +421,19 @@ impl CfClient {
         Ok((zones, total))
     }
 
-    pub fn list_all_zones(&self) -> Result<Vec<CfZoneData>, String> {
+    /// Returns `(zones, truncated)` — truncated when total_pages exceeded MAX_PAGES.
+    pub fn list_all_zones(&self) -> Result<(Vec<CfZoneData>, bool), String> {
         let mut all = vec![];
         let mut page = 1;
-        loop {
+        let truncated = loop {
             let (zones, total_pages) = self.list_zones_page(page)?;
             all.extend(zones);
             if page >= total_pages.min(MAX_PAGES) {
-                break;
+                break total_pages > MAX_PAGES;
             }
             page += 1;
-        }
-        Ok(all)
+        };
+        Ok((all, truncated))
     }
 
     /// Per-zone settings (SSL mode + development mode), fetched sequentially.
@@ -478,7 +482,7 @@ pub fn sync_zones_at<S: SecretStore>(
         .map_err(|e| e.to_string())?
         .ok_or_else(|| "No token stored for this account — reconnect it.".to_string())?;
     let client = CfClient::with_base(base, &token)?;
-    let zones = match client.list_all_zones() {
+    let (zones, truncated) = match client.list_all_zones() {
         Ok(z) => z,
         Err(message) => {
             let guard = store.lock().map_err(|e| e.to_string())?;
@@ -502,13 +506,14 @@ pub fn sync_zones_at<S: SecretStore>(
         .collect();
     // Phase 3 (locked, fast): upsert + prune + status. Prune runs only here,
     // i.e. only after a fully successful fetch — errors never wipe the cache.
+    // A truncated fetch (over MAX_PAGES) skips prune: unseen rows are kept.
     let guard = store.lock().map_err(|e| e.to_string())?;
     let live: Vec<String> = zones.iter().map(|z| z.zone_id.clone()).collect();
     let (imported, updated) = guard.upsert_cf_zones(account_id, zones)?;
-    let removed = guard.prune_cf_zones(account_id, &live)?;
+    let removed = if truncated { 0 } else { guard.prune_cf_zones(account_id, &live)? };
     let _ = guard.update_cf_account_status(account_id, "ok", None);
     let _ = guard.touch_cf_account_sync(account_id);
-    Ok(CfSyncResult { imported, updated, removed })
+    Ok(CfSyncResult { imported, updated, removed, truncated })
 }
 
 #[cfg(test)]
@@ -571,6 +576,8 @@ mod tests {
         if token == "Bearer nosettings" && path.contains("/settings/") {
             return (500, r#"{"success":false,"errors":[{"code":10000,"message":"boom"}],"result":null}"#.into(), None);
         }
+        // "many" token: 25 pages so list_all_zones hits its MAX_PAGES cap.
+        let total_pages = if token == "Bearer many" { 25 } else { 3 };
         if path.contains("/settings/ssl") {
             return (200, r#"{"success":true,"errors":[],"result":{"id":"ssl","value":"Full"}}"#.into(), None);
         }
@@ -590,8 +597,8 @@ mod tests {
                 format!(r#"{{"id":"zone{n}","name":"site{n}.com","status":"active","paused":false,"plan":{{"name":"Free"}},"name_servers":["ns1.example","ns2.example"]}}"#, n = n)
             }).collect();
             let body = format!(
-                r#"{{"success":true,"errors":[],"result":[{}],"result_info":{{"page":{},"per_page":50,"total_pages":3}}}}"#,
-                zones.join(","), page
+                r#"{{"success":true,"errors":[],"result":[{}],"result_info":{{"page":{},"per_page":50,"total_pages":{}}}}}"#,
+                zones.join(","), page, total_pages
             );
             return (200, body, None);
         }
@@ -746,7 +753,8 @@ mod tests {
     fn zones_paginate_three_pages_sequentially() {
         let counter = Arc::new(AtomicUsize::new(0));
         let base = stub(counter.clone());
-        let zones = client_for(&base, "good").list_all_zones().expect("pages fetch");
+        let (zones, truncated) = client_for(&base, "good").list_all_zones().expect("pages fetch");
+        assert!(!truncated);
         assert_eq!(zones.len(), 6);
         assert_eq!(zones[0].zone_id, "zone1");
         assert_eq!(zones[5].zone_id, "zone6");
@@ -766,6 +774,36 @@ mod tests {
         let err = client_for(&base, "tok_rl_9x").list_all_zones().expect_err("429 fails");
         assert!(err.contains("rate-limited"), "got: {err}");
         assert!(!err.contains("tok_rl_9x"), "token value must not leak: {err}");
+    }
+
+    #[test]
+    fn sync_skips_prune_when_truncated() {
+        let store = std::sync::Mutex::new(test_store("truncated"));
+        let acct = store.lock().unwrap().save_cf_account("Big Co", "tok_x", None).unwrap();
+        // A cached zone the truncated fetch will never return.
+        store.lock().unwrap().upsert_cf_zones(&acct.id, vec![CfZoneData {
+            zone_id: "zone-untouched".to_string(),
+            name: "kept.example.com".to_string(),
+            status: "active".to_string(),
+            paused: false,
+            plan: "Free".to_string(),
+            name_servers: vec![],
+            settings: None,
+        }]).unwrap();
+        let secrets = Secrets::new(MemoryStore::default());
+        secrets.set_cf_token(&acct.id, &SecretString::new("many".to_string())).unwrap();
+        let base = stub(Arc::new(AtomicUsize::new(0)));
+        let out = sync_zones_at(&store, &secrets, &acct.id, &base).expect("truncated sync succeeds");
+        assert!(out.truncated, "must report truncation");
+        assert_eq!(out.removed, 0, "prune must not run on a truncated sync");
+        let guard = store.lock().unwrap();
+        assert!(
+            guard.list_cf_zones(Some(&acct.id)).iter().any(|z| z.zone_id == "zone-untouched"),
+            "unseen cached rows survive a truncated sync"
+        );
+        let dir = guard.dir().to_path_buf();
+        drop(guard);
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]

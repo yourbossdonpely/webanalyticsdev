@@ -109,7 +109,10 @@ export default function Cloudflare({
     api
       .syncCfZones(id)
       .then((r) => {
-        toast(`Synced: ${r.imported} new, ${r.updated} updated, ${r.removed} removed.`);
+        toast(
+          `Synced: ${r.imported} new, ${r.updated} updated, ${r.removed} removed.` +
+            (r.truncated ? ' Showing first 1000 zones.' : ''),
+        );
         loadAccounts();
         loadZones(accountFilter || null);
       })
@@ -188,14 +191,48 @@ export default function Cloudflare({
   };
 
   const reconnect = (a: CfAccountView) => {
-    api
-      .removeCfAccount(a.id)
-      .then(() => {
-        loadAccounts();
-        loadZones(accountFilter || null);
-        showConnect(a.label);
-      })
-      .catch((e) => toast(`Reconnect: ${errMsg(e)}`, true));
+    let token = '';
+    openModal(
+      <>
+        <h2>Reconnect “{a.label}”</h2>
+        <p style={{ color: 'var(--muted)' }}>
+          Paste a new token for this account. Nothing changes until the new token verifies —
+          canceling keeps everything as is.
+        </p>
+        <div className="form-row">
+          <label>
+            New API token
+            <input
+              type="password"
+              placeholder="Paste API token"
+              autoComplete="off"
+              onChange={(e) => (token = e.target.value)}
+            />
+          </label>
+        </div>
+        <div className="modal-actions">
+          <button className="btn ghost" onClick={closeModal}>
+            Cancel
+          </button>
+          <button
+            className="btn"
+            onClick={() => {
+              api
+                .retokenCfAccount(a.id, token)
+                .then(() => {
+                  closeModal();
+                  toast(`"${a.label}" reconnected — syncing zones…`);
+                  loadAccounts();
+                  syncAccount(a.id);
+                })
+                .catch((e) => toast(`Reconnect: ${errMsg(e)}`, true));
+            }}
+          >
+            Save + Reconnect
+          </button>
+        </div>
+      </>,
+    );
   };
 
   const filtered = zones.filter((z) => {
@@ -286,6 +323,64 @@ export default function Cloudflare({
                   onClick={() => syncAccount(a.id)}
                 >
                   {syncing === a.id ? 'Syncing…' : 'Sync now'}
+                </button>
+                <button
+                  className="btn xs ghost"
+                  onClick={() => {
+                    api
+                      .testCfAccount(a.id)
+                      .then(() => {
+                        toast(`"${a.label}" connected.`);
+                        loadAccounts();
+                      })
+                      .catch((e) => {
+                        loadAccounts();
+                        toast(`Test failed: ${errMsg(e)}`, true);
+                      });
+                  }}
+                >
+                  Test
+                </button>
+                <button
+                  className="btn xs ghost"
+                  onClick={() => {
+                    let label = a.label;
+                    openModal(
+                      <>
+                        <h2>Rename account</h2>
+                        <div className="form-row">
+                          <label>
+                            Label
+                            <input
+                              defaultValue={a.label}
+                              onChange={(e) => (label = e.target.value)}
+                            />
+                          </label>
+                        </div>
+                        <div className="modal-actions">
+                          <button className="btn ghost" onClick={closeModal}>
+                            Cancel
+                          </button>
+                          <button
+                            className="btn"
+                            onClick={() => {
+                              api
+                                .renameCfAccount(a.id, label)
+                                .then(() => {
+                                  closeModal();
+                                  loadAccounts();
+                                })
+                                .catch((e) => toast(`Rename: ${errMsg(e)}`, true));
+                            }}
+                          >
+                            Save
+                          </button>
+                        </div>
+                      </>,
+                    );
+                  }}
+                >
+                  Rename
                 </button>
                 <button
                   className="btn xs danger"

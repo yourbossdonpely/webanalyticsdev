@@ -73,6 +73,32 @@ impl Store {
         self.save_cf_account_list(&accounts)
     }
 
+    /// Swap the stored hint after a successful re-verify (zones/links untouched).
+    pub fn update_cf_token_hint(&self, id: &str, token: &str) -> Result<(), String> {
+        let mut accounts = self.list_cf_accounts();
+        if let Some(a) = accounts.iter_mut().find(|a| a.id == id) {
+            a.token_hint = hint_of(token);
+        }
+        self.save_cf_account_list(&accounts)
+    }
+
+    pub fn rename_cf_account(&self, id: &str, label: &str) -> Result<CfAccountMeta, String> {
+        if label.trim().is_empty() {
+            return Err("Account label is required.".to_string());
+        }
+        let mut accounts = self.list_cf_accounts();
+        let found = accounts.iter_mut().find(|a| a.id == id);
+        match found {
+            Some(a) => {
+                a.label = label.trim().to_string();
+                let out = a.clone();
+                self.save_cf_account_list(&accounts)?;
+                Ok(out)
+            }
+            None => Err("Cloudflare account not found.".to_string()),
+        }
+    }
+
     pub fn remove_cf_account(&self, id: &str) -> Result<(), String> {
         let accounts: Vec<CfAccountMeta> = self.list_cf_accounts().into_iter().filter(|a| a.id != id).collect();
         self.save_cf_account_list(&accounts)?;
@@ -357,9 +383,47 @@ mod tests {
     }
 
     #[test]
+    fn retoken_updates_hint_keeps_zones_and_links() {
+        let store = test_store("retoken");
+        let acct = store.save_cf_account("A", "tok_old", None).unwrap();
+        let data = crate::cloudflare::CfZoneData {
+            zone_id: "z1".to_string(),
+            name: "a.com".to_string(),
+            status: "active".to_string(),
+            paused: false,
+            plan: "Free".to_string(),
+            name_servers: vec![],
+            settings: None,
+        };
+        store.upsert_cf_zones(&acct.id, vec![data]).unwrap();
+        let row = store.list_cf_zones(Some(&acct.id))[0].id.clone();
+        store.link_cf_zone_site(&row, "site-9").unwrap();
+        store.update_cf_token_hint(&acct.id, "brand_new_token_zz99").unwrap();
+        let kept = store.list_cf_accounts().into_iter().find(|a| a.id == acct.id).unwrap();
+        assert_eq!(kept.token_hint, "zz99");
+        assert_eq!(kept.label, "A");
+        let zone = store.list_cf_zones(Some(&acct.id));
+        assert_eq!(zone.len(), 1);
+        assert_eq!(zone[0].site_id.as_deref(), Some("site-9"));
+        let _ = fs::remove_dir_all(store.dir());
+    }
+
+    #[test]
     fn remove_missing_is_ok() {
         let store = test_store("accounts-missing");
         store.remove_cf_account("nope").expect("removing a missing account is a no-op");
+        let _ = fs::remove_dir_all(store.dir());
+    }
+
+    #[test]
+    fn rename_updates_label_keeps_rest() {
+        let store = test_store("rename");
+        let acct = store.save_cf_account("Old", "tok_x", None).unwrap();
+        store.rename_cf_account(&acct.id, "New Label").unwrap();
+        let kept = store.list_cf_accounts().into_iter().find(|a| a.id == acct.id).unwrap();
+        assert_eq!(kept.label, "New Label");
+        assert_eq!(kept.token_hint, acct.token_hint);
+        assert!(store.rename_cf_account("nope", "X").is_err());
         let _ = fs::remove_dir_all(store.dir());
     }
 

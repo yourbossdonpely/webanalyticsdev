@@ -42,6 +42,10 @@ export const api = {
   saveCfAccount: (label: string, token: string) =>
     invoke<CfAccountView>('cf_account_save', { label, token }),
   removeCfAccount: (id: string) => invoke<boolean>('cf_account_remove', { id }),
+  renameCfAccount: (id: string, label: string) =>
+    invoke<CfAccountView>('cf_account_rename', { id, label }),
+  retokenCfAccount: (id: string, token: string) =>
+    invoke<CfAccountView>('cf_account_retoken', { id, token }),
   testCfAccount: (id: string) => invoke<boolean>('cf_account_test', { id }),
   listCfZones: (accountId: string | null) => invoke<CfZoneView[]>('cf_zones_list', { accountId }),
   syncCfZones: (accountId: string) => invoke<CfSyncResult>('cf_zones_sync', { accountId }),

@@ -280,15 +280,26 @@ fn settings_get(state: State<'_, AppState>) -> Result<Settings, String> {
     with_store(&state, |s| Ok(s.get_settings()))
 }
 
-#[tauri::command]
-fn settings_save(state: State<'_, AppState>, mut patch: SettingsPatch) -> Result<Settings, String> {
-    // Remote tokens route straight to the vault, never to JSON.
+/// Routes a settings patch's remote token into the vault (never JSON).
+/// An explicitly emptied token deletes the vault entry: clearing revokes.
+fn apply_remote_token_patch(
+    secrets: &secrets::Secrets<impl secrets::SecretStore>,
+    patch: &mut SettingsPatch,
+) -> Result<(), String> {
     if let Some(token) = patch.remote_token.take() {
-        if !token.trim().is_empty() {
-            state.secrets.set_remote_token(&secrecy::SecretString::new(token.trim().to_string()))?;
+        if token.trim().is_empty() {
+            secrets.delete_remote_token()?;
+        } else {
+            secrets.set_remote_token(&secrecy::SecretString::new(token.trim().to_string()))?;
         }
         patch.remote_token = Some(String::new());
     }
+    Ok(())
+}
+
+#[tauri::command]
+fn settings_save(state: State<'_, AppState>, mut patch: SettingsPatch) -> Result<Settings, String> {
+    apply_remote_token_patch(&state.secrets, &mut patch)?;
     let next = with_store(&state, |s| s.save_settings(&patch))?;
     // Restart the collector so port/enabled changes apply immediately.
     let store = state.store.lock().map_err(|e| e.to_string())?.clone();
@@ -360,11 +371,36 @@ fn cf_account_save(state: State<'_, AppState>, label: String, token: String) -> 
 }
 
 #[tauri::command]
+fn cf_account_rename(state: State<'_, AppState>, id: String, label: String) -> Result<store_cf::CfAccountMeta, String> {
+    with_store(&state, |s| s.rename_cf_account(&id, &label))
+}
+
+#[tauri::command]
 fn cf_account_remove(state: State<'_, AppState>, id: String) -> Result<bool, String> {
     let _ = state.secrets.delete_cf_token(&id);
     with_store(&state, |s| {
         s.remove_cf_account(&id)?;
         Ok(true)
+    })
+}
+
+#[tauri::command]
+fn cf_account_retoken(state: State<'_, AppState>, id: String, token: String) -> Result<store_cf::CfAccountMeta, String> {
+    if token.trim().is_empty() {
+        return Err("API token is required.".to_string());
+    }
+    // Verify before touching anything: a bad token must not evict a working one.
+    let candidate = secrecy::SecretString::new(token.trim().to_string());
+    let client = cloudflare::CfClient::new(&candidate)?;
+    client.verify().map_err(|message| {
+        let _ = with_store(&state, |s| s.update_cf_account_status(&id, "error", Some(message.clone())));
+        message
+    })?;
+    state.secrets.set_cf_token(&id, &candidate).map_err(|e| e.to_string())?;
+    with_store(&state, |s| {
+        s.update_cf_token_hint(&id, token.trim())?;
+        s.update_cf_account_status(&id, "ok", None)?;
+        s.list_cf_accounts().into_iter().find(|a| a.id == id).ok_or_else(|| "Cloudflare account not found.".to_string())
     })
 }
 
@@ -621,6 +657,8 @@ pub fn run() {
             cf_accounts_list,
             cf_account_save,
             cf_account_remove,
+            cf_account_rename,
+            cf_account_retoken,
             cf_account_test,
             cf_zones_list,
             cf_zones_sync,
@@ -631,4 +669,32 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Web Analytics Dev");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::apply_remote_token_patch;
+    use crate::secrets::{MemoryStore, Secrets};
+    use crate::store::SettingsPatch;
+
+    #[test]
+    fn empty_remote_token_clears_the_vault() {
+        let secrets = Secrets::new(MemoryStore::default());
+        let mut save = SettingsPatch { remote_token: Some("tok_save_me".to_string()), ..Default::default() };
+        apply_remote_token_patch(&secrets, &mut save).unwrap();
+        assert_eq!(save.remote_token, Some(String::new()), "JSON must never carry the token");
+        assert!(secrets.get_remote_token().unwrap().is_some());
+
+        let mut clear = SettingsPatch { remote_token: Some("  ".to_string()), ..Default::default() };
+        apply_remote_token_patch(&secrets, &mut clear).unwrap();
+        assert!(secrets.get_remote_token().unwrap().is_none(), "clearing must revoke the vault copy too");
+    }
+
+    #[test]
+    fn absent_remote_token_leaves_vault_untouched() {
+        let secrets = Secrets::new(MemoryStore::default());
+        let mut untouched = SettingsPatch::default();
+        apply_remote_token_patch(&secrets, &mut untouched).unwrap();
+        assert!(untouched.remote_token.is_none());
+    }
 }

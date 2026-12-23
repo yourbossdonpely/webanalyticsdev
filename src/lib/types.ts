@@ -210,6 +210,7 @@ export interface CfSyncResult {
   imported: number;
   updated: number;
   removed: number;
+  truncated: boolean;
 }
 
 export interface CfImportOutcome {
