@@ -4,14 +4,18 @@
 //! and desktop notifications. The React UI talks to all of it via commands.
 
 mod analytics;
+mod cloudflare;
 mod collector;
 mod demo;
 mod export;
 mod monitor;
 mod remote;
+mod secrets;
 mod store;
+mod store_cf;
 
 use collector::Collector;
+use secrecy::ExposeSecret;
 use serde::Serialize;
 use std::sync::{Arc, Mutex};
 use store::{CheckRow, EventRow, Funnel, FunnelStep, Incident, Monitor, MonitorPatch, Settings, SettingsPatch, Site, Store};
@@ -21,6 +25,7 @@ use tauri_plugin_notification::NotificationExt;
 struct AppState {
     store: Arc<Mutex<Store>>,
     collector: Mutex<Collector>,
+    secrets: secrets::Secrets<secrets::KeyringStore>,
 }
 
 fn with_store<T>(state: &State<'_, AppState>, f: impl for<'s> FnOnce(&'s Store) -> Result<T, String>) -> Result<T, String> {
@@ -141,10 +146,13 @@ fn sites_snippet_remote(state: State<'_, AppState>, domain: String) -> Result<St
 
 #[tauri::command]
 fn remote_sync(state: State<'_, AppState>) -> Result<remote::SyncResult, String> {
-    let (url, token, since) = with_store(&state, |s| {
+    let (url, json_token, since) = with_store(&state, |s| {
         let g = s.get_settings();
         Ok((g.remote_url, g.remote_token, g.remote_last_sync))
     })?;
+    // Vault first; JSON only as a belt-and-braces fallback for unmigrated installs.
+    let vault_token = state.secrets.get_remote_token().map_err(|e| e.to_string())?;
+    let token = vault_token.map(|t| t.expose_secret().clone()).unwrap_or(json_token);
     let client = reqwest::blocking::Client::builder()
         .timeout(std::time::Duration::from_secs(30))
         .build()
@@ -272,8 +280,26 @@ fn settings_get(state: State<'_, AppState>) -> Result<Settings, String> {
     with_store(&state, |s| Ok(s.get_settings()))
 }
 
+/// Routes a settings patch's remote token into the vault (never JSON).
+/// An explicitly emptied token deletes the vault entry: clearing revokes.
+fn apply_remote_token_patch(
+    secrets: &secrets::Secrets<impl secrets::SecretStore>,
+    patch: &mut SettingsPatch,
+) -> Result<(), String> {
+    if let Some(token) = patch.remote_token.take() {
+        if token.trim().is_empty() {
+            secrets.delete_remote_token()?;
+        } else {
+            secrets.set_remote_token(&secrecy::SecretString::new(token.trim().to_string()))?;
+        }
+        patch.remote_token = Some(String::new());
+    }
+    Ok(())
+}
+
 #[tauri::command]
-fn settings_save(state: State<'_, AppState>, patch: SettingsPatch) -> Result<Settings, String> {
+fn settings_save(state: State<'_, AppState>, mut patch: SettingsPatch) -> Result<Settings, String> {
+    apply_remote_token_patch(&state.secrets, &mut patch)?;
     let next = with_store(&state, |s| s.save_settings(&patch))?;
     // Restart the collector so port/enabled changes apply immediately.
     let store = state.store.lock().map_err(|e| e.to_string())?.clone();
@@ -320,8 +346,179 @@ fn demo_seed(state: State<'_, AppState>, app: AppHandle) -> Result<bool, String>
     Ok(true)
 }
 
+// ---------- Cloudflare accounts ----------
+
+#[tauri::command]
+fn cf_accounts_list(state: State<'_, AppState>) -> Result<Vec<store_cf::CfAccountMeta>, String> {
+    with_store(&state, |s| Ok(s.list_cf_accounts()))
+}
+
+#[tauri::command]
+fn cf_account_save(state: State<'_, AppState>, label: String, token: String) -> Result<store_cf::CfAccountMeta, String> {
+    if label.trim().is_empty() {
+        return Err("Account label is required.".to_string());
+    }
+    if token.trim().is_empty() {
+        return Err("API token is required.".to_string());
+    }
+    let meta = with_store(&state, |s| s.save_cf_account(label.trim(), token.trim(), None))?;
+    // Keyring second: if it fails, roll the metadata back so no half-account remains.
+    if let Err(e) = state.secrets.set_cf_token(&meta.id, &secrecy::SecretString::new(token.trim().to_string())) {
+        let _ = with_store(&state, |s| s.remove_cf_account(&meta.id));
+        return Err(e);
+    }
+    Ok(meta)
+}
+
+#[tauri::command]
+fn cf_account_rename(state: State<'_, AppState>, id: String, label: String) -> Result<store_cf::CfAccountMeta, String> {
+    with_store(&state, |s| s.rename_cf_account(&id, &label))
+}
+
+#[tauri::command]
+fn cf_account_remove(state: State<'_, AppState>, id: String) -> Result<bool, String> {
+    let _ = state.secrets.delete_cf_token(&id);
+    with_store(&state, |s| {
+        s.remove_cf_account(&id)?;
+        Ok(true)
+    })
+}
+
+#[tauri::command]
+fn cf_account_retoken(state: State<'_, AppState>, id: String, token: String) -> Result<store_cf::CfAccountMeta, String> {
+    if token.trim().is_empty() {
+        return Err("API token is required.".to_string());
+    }
+    // Verify before touching anything: a bad token must not evict a working one.
+    let candidate = secrecy::SecretString::new(token.trim().to_string());
+    let client = cloudflare::CfClient::new(&candidate)?;
+    client.verify().map_err(|message| {
+        let _ = with_store(&state, |s| s.update_cf_account_status(&id, "error", Some(message.clone())));
+        message
+    })?;
+    state.secrets.set_cf_token(&id, &candidate).map_err(|e| e.to_string())?;
+    with_store(&state, |s| {
+        s.update_cf_token_hint(&id, token.trim())?;
+        s.update_cf_account_status(&id, "ok", None)?;
+        s.list_cf_accounts().into_iter().find(|a| a.id == id).ok_or_else(|| "Cloudflare account not found.".to_string())
+    })
+}
+
+#[tauri::command]
+fn cf_account_test(state: State<'_, AppState>, id: String) -> Result<bool, String> {
+    let token = state.secrets.get_cf_token(&id).map_err(|e| e.to_string())?
+        .ok_or_else(|| "No token stored for this account — reconnect it.".to_string())?;
+    let client = cloudflare::CfClient::new(&token)?;
+    match client.verify() {
+        Ok(_) => {
+            with_store(&state, |s| s.update_cf_account_status(&id, "ok", None))?;
+            Ok(true)
+        }
+        Err(message) => {
+            let revoked = message.contains("rejected");
+            with_store(&state, |s| {
+                s.update_cf_account_status(&id, if revoked { "revoked" } else { "error" }, Some(message.clone()))
+            })?;
+            Err(message)
+        }
+    }
+}
+
+#[tauri::command]
+fn cf_zones_list(state: State<'_, AppState>, account_id: Option<String>) -> Result<Vec<store_cf::CfZone>, String> {
+    with_store(&state, |s| Ok(s.list_cf_zones(account_id.as_deref())))
+}
+
+#[tauri::command]
+fn cf_zones_sync(state: State<'_, AppState>, account_id: String) -> Result<cloudflare::CfSyncResult, String> {
+    cloudflare::sync_zones(&state.store, &state.secrets, &account_id)
+}
+
+#[tauri::command]
+fn cf_zone_import_site(state: State<'_, AppState>, zone_id: String) -> Result<store_cf::CfImportOutcome, String> {
+    with_store(&state, |s| s.import_cf_zone_site(&zone_id))
+}
+
+#[tauri::command]
+fn cf_zone_import_monitor(state: State<'_, AppState>, app: AppHandle, zone_id: String) -> Result<store_cf::CfImportOutcome, String> {
+    let outcome = with_store(&state, |s| s.import_cf_zone_monitor(&zone_id))?;
+    if outcome.created {
+        // First check runs immediately on a background thread, like monitors_add.
+        let app_clone = app.clone();
+        let store_clone = state.store.clone();
+        let id = outcome.target_id.clone();
+        std::thread::spawn(move || {
+            let client = match reqwest::blocking::Client::builder().build() {
+                Ok(c) => c,
+                Err(_) => return,
+            };
+            monitor::run_check(&app_clone, &store_clone, &client, &id);
+        });
+    }
+    Ok(outcome)
+}
+
+#[tauri::command]
+fn cf_zones_import(state: State<'_, AppState>, zone_ids: Vec<String>, kind: String) -> Result<store_cf::CfBulkResult, String> {
+    let parsed = match kind.as_str() {
+        "site" => store_cf::CfImportKind::Site,
+        "monitor" => store_cf::CfImportKind::Monitor,
+        _ => return Err("Import kind must be \"site\" or \"monitor\".".to_string()),
+    };
+    with_store(&state, |s| Ok(s.import_cf_zones(&zone_ids, parsed)))
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CfTrafficResult {
+    traffic: Vec<cloudflare::CfTraffic>,
+    stale: bool,
+}
+
+#[tauri::command]
+fn cf_traffic(state: State<'_, AppState>, account_id: String, days: u32) -> Result<CfTrafficResult, String> {
+    let days = days.clamp(1, 90);
+    // Phase 1 (locked, fast): snapshot cached zone tags + traffic cache.
+    let (tags, cache) = with_store(&state, |s| {
+        let tags: Vec<String> = s.list_cf_zones(Some(&account_id)).into_iter().map(|z| z.zone_id).collect();
+        Ok((tags, s.read_cf_traffic()))
+    })?;
+    if tags.is_empty() {
+        return Err("No cached zones for this account — sync zones first.".to_string());
+    }
+    // Phase 2 (unlocked): token is optional — fresh cache serves without one.
+    let token = state.secrets.get_cf_token(&account_id).map_err(|e| e.to_string())?;
+    let client = match token {
+        Some(t) => Some(cloudflare::CfClient::new(&t)?),
+        None => None,
+    };
+    let now = store::now_ms();
+    let resolved = cloudflare::resolve_traffic(&tags, &cache, days, now, |missing| match &client {
+        Some(c) => c.zone_traffic(missing, days),
+        None => Err("No token stored for this account — reconnect it.".to_string()),
+    });
+    if resolved.rows.is_empty() {
+        // Nothing to show at all: surface the fetch error instead of an empty stale shell.
+        return Err(resolved.fetch_error.unwrap_or_else(|| "No traffic data available.".to_string()));
+    }
+    // Phase 3 (locked, fast): persist fresh rows.
+    with_store(&state, |s| {
+        for row in &resolved.fresh {
+            s.write_cf_traffic_row(&row.zone_tag, days, row.clone(), now)?;
+        }
+        Ok(CfTrafficResult { traffic: resolved.rows, stale: resolved.stale })
+    })
+}
+
 #[tauri::command]
 fn data_reset(state: State<'_, AppState>, app: AppHandle) -> Result<bool, String> {
+    // Wipe the vault first: "Erase all data" must not leave tokens behind.
+    // A failed delete of one entry must not abort deletion of the others.
+    let accounts = with_store(&state, |s| Ok(s.list_cf_accounts())).unwrap_or_default();
+    for a in &accounts {
+        let _ = state.secrets.delete_cf_token(&a.id);
+    }
+    let _ = state.secrets.delete_remote_token();
     with_store(&state, |s| {
         s.reset_all();
         Ok(true)
@@ -411,8 +608,10 @@ pub fn run() {
             } else {
                 Collector::stopped()
             };
+            let secrets = secrets::Secrets::new(secrets::KeyringStore);
+            let _ = store_cf::migrate_remote_token_to_keyring(&store, &secrets);
             let shared = Arc::new(Mutex::new(store.clone()));
-            app.manage(AppState { store: shared.clone(), collector: Mutex::new(collector) });
+            app.manage(AppState { store: shared.clone(), collector: Mutex::new(collector), secrets });
             monitor::spawn_scheduler(app.handle().clone(), shared);
             build_tray(app.handle())?;
             // Confirm the backend is alive (also exercises the event channel).
@@ -454,8 +653,48 @@ pub fn run() {
             collector_status,
             demo_seed,
             data_reset,
-            app_info
+            app_info,
+            cf_accounts_list,
+            cf_account_save,
+            cf_account_remove,
+            cf_account_rename,
+            cf_account_retoken,
+            cf_account_test,
+            cf_zones_list,
+            cf_zones_sync,
+            cf_zone_import_site,
+            cf_zone_import_monitor,
+            cf_zones_import,
+            cf_traffic
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Web Analytics Dev");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::apply_remote_token_patch;
+    use crate::secrets::{MemoryStore, Secrets};
+    use crate::store::SettingsPatch;
+
+    #[test]
+    fn empty_remote_token_clears_the_vault() {
+        let secrets = Secrets::new(MemoryStore::default());
+        let mut save = SettingsPatch { remote_token: Some("tok_save_me".to_string()), ..Default::default() };
+        apply_remote_token_patch(&secrets, &mut save).unwrap();
+        assert_eq!(save.remote_token, Some(String::new()), "JSON must never carry the token");
+        assert!(secrets.get_remote_token().unwrap().is_some());
+
+        let mut clear = SettingsPatch { remote_token: Some("  ".to_string()), ..Default::default() };
+        apply_remote_token_patch(&secrets, &mut clear).unwrap();
+        assert!(secrets.get_remote_token().unwrap().is_none(), "clearing must revoke the vault copy too");
+    }
+
+    #[test]
+    fn absent_remote_token_leaves_vault_untouched() {
+        let secrets = Secrets::new(MemoryStore::default());
+        let mut untouched = SettingsPatch::default();
+        apply_remote_token_patch(&secrets, &mut untouched).unwrap();
+        assert!(untouched.remote_token.is_none());
+    }
 }

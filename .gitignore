@@ -22,3 +22,6 @@ Thumbs.db
 
 # local data (real user data never committed)
 *.jsonl
+
+# agent execution scratch (ledgers, briefs, review packages)
+.superpowers/

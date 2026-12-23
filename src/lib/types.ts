@@ -179,6 +179,64 @@ export interface MonitorsUpdated {
   incidents: Incident[];
 }
 
+export interface CfAccountView {
+  id: string;
+  label: string;
+  tokenHint: string;
+  accountId: string | null;
+  addedAt: number;
+  lastStatus: string;
+  lastError: string | null;
+  lastSyncAt: number | null;
+}
+
+export interface CfZoneView {
+  id: string;
+  accountId: string;
+  zoneId: string;
+  name: string;
+  status: string;
+  paused: boolean;
+  plan: string;
+  nameServers: string[];
+  sslMode: string | null;
+  developmentMode: boolean;
+  syncedAt: number;
+  siteId: string | null;
+  monitorId: string | null;
+}
+
+export interface CfSyncResult {
+  imported: number;
+  updated: number;
+  removed: number;
+  truncated: boolean;
+}
+
+export interface CfImportOutcome {
+  targetId: string;
+  created: boolean;
+}
+
+export interface CfBulkResult {
+  created: number;
+  reused: number;
+  failed: string[];
+}
+
+export interface CfTraffic {
+  zoneTag: string;
+  requests: number;
+  visits: number;
+  bytes: number;
+  cachedPct: number;
+}
+
+export interface CfTrafficResult {
+  traffic: CfTraffic[];
+  stale: boolean;
+}
+
 export interface FunnelStep {
   kind: 'page' | 'event';
   match: string;

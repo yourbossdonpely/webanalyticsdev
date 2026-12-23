@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { listen } from '@tauri-apps/api/event';
 import {
   ChartLineUp,
+  Cloud,
   Funnel,
   GearSix,
   Globe,
@@ -23,13 +24,14 @@ import Titlebar from './components/Titlebar';
 import TrafficLights from './components/TrafficLights';
 import Overview from './views/Overview';
 import Realtime from './views/Realtime';
+import Cloudflare from './views/Cloudflare';
 import Funnels from './views/Funnels';
 import Uptime from './views/Uptime';
 import Sites from './views/Sites';
 import SettingsView from './views/Settings';
 import './styles.css';
 
-type View = 'overview' | 'realtime' | 'funnels' | 'uptime' | 'sites' | 'settings';
+type View = 'overview' | 'realtime' | 'funnels' | 'uptime' | 'sites' | 'cloudflare' | 'settings';
 
 type NavIcon = ComponentType<{ size?: number; 'aria-hidden'?: boolean }>;
 
@@ -39,6 +41,7 @@ const NAV: { id: View; label: string; Icon: NavIcon }[] = [
   { id: 'funnels', label: 'Funnels', Icon: Funnel },
   { id: 'uptime', label: 'Uptime', Icon: Heartbeat },
   { id: 'sites', label: 'Sites', Icon: Globe },
+  { id: 'cloudflare', label: 'Cloudflare', Icon: Cloud },
   { id: 'settings', label: 'Settings', Icon: GearSix },
 ];
 
@@ -358,6 +361,9 @@ export default function App() {
                 openModal={setModal}
                 closeModal={closeModal}
               />
+            )}
+            {view === 'cloudflare' && (
+              <Cloudflare toast={toast} openModal={setModal} closeModal={closeModal} />
             )}
             {view === 'settings' && settings && collector && info && (
               <SettingsView

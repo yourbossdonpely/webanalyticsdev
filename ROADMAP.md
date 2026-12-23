@@ -14,13 +14,13 @@ old REST analytics endpoint is deprecated — traffic uses GraphQL.
 
 ## Phases (each ships independently, in order)
 
-| Phase | Issue | Goal | Depends on |
-|---|---|---|---|
-| 0 — Secure token vault | [#1](https://github.com/yourbossdonpely/webanalyticsdev/issues/1) | OS-keyring token storage, verify-on-add, migrate `remote_token` | — |
-| 1 — Connections + zone inventory | [#2](https://github.com/yourbossdonpely/webanalyticsdev/issues/2) | Connect accounts, unified multi-account zone list | 0 |
-| 2 — One-click import | [#3](https://github.com/yourbossdonpely/webanalyticsdev/issues/3) | Zones → Sites + Monitors, bulk + dedupe | 1 |
-| 3 — Zone health | [#4](https://github.com/yourbossdonpely/webanalyticsdev/issues/4) | Status/SSL/paused badges, needs-attention filters | 1 |
-| 4 — Traffic snapshot | [#5](https://github.com/yourbossdonpely/webanalyticsdev/issues/5) | Read-only GraphQL traffic per zone, 24h/7d/30d | 1 |
+| Phase | Issue | Goal | Depends on | Status |
+|---|---|---|---|---|
+| 0 — Secure token vault | [#1](https://github.com/yourbossdonpely/webanalyticsdev/issues/1) | OS-keyring token storage, verify-on-add, migrate `remote_token` | — | ✅ Done (`cloudflare-integration`) |
+| 1 — Connections + zone inventory | [#2](https://github.com/yourbossdonpely/webanalyticsdev/issues/2) | Connect accounts, unified multi-account zone list | 0 | ✅ Done (`cloudflare-integration`) |
+| 2 — One-click import | [#3](https://github.com/yourbossdonpely/webanalyticsdev/issues/3) | Zones → Sites + Monitors, bulk + dedupe | 1 | ✅ Done (`cloudflare-integration`) |
+| 3 — Zone health | [#4](https://github.com/yourbossdonpely/webanalyticsdev/issues/4) | Status/SSL/paused badges, needs-attention filters | 1 | ✅ Done (`cloudflare-integration`) |
+| 4 — Traffic snapshot | [#5](https://github.com/yourbossdonpely/webanalyticsdev/issues/5) | Read-only GraphQL traffic per zone, 24h/7d/30d | 1 | ✅ Done (`cloudflare-integration`) |
 
 Rules carried through every phase: read-only Cloudflare calls only, tokens
 never leave the OS keyring except at entry, offline-first (cached lists with
