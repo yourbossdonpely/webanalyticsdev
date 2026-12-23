@@ -178,6 +178,7 @@ collector-server/       standalone remote collector binary (self-hosted, 24/7 in
 - Public share links and scheduled email digests
 - Per-site timezones and local-time heatmap
 - Auto-updates with signed bundles
+- Cloudflare integration (multi-account zone dashboard) — see [ROADMAP.md](ROADMAP.md)
 
 ## 📄 License
 
