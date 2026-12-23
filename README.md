@@ -69,6 +69,11 @@ No admin rights, no cloud account, no Docker — just install and run.
 
 - Live visitor count in the sidebar, live visitors by site, latest-hits feed
 
+**🎯 Funnels + CSV export**
+
+- Per-site conversion funnels with ordered page/event steps and session-based reports
+- One-click CSV export (daily summary or raw events) honoring site, range, and filter
+
 **💓 Website monitoring with desktop alerts**
 
 - HTTP(S) checks plus ICMP ping on a schedule you set (15s – 1h per site)
@@ -92,7 +97,7 @@ No admin rights, no cloud account, no Docker — just install and run.
 **🖥️ Local-first desktop app**
 
 - Standalone native app (Tauri 2 Rust core + React UI) — small, fast, offline-friendly
-- All data stays on your machine as plain JSON; system-tray resident; light/dark themes
+- Analytics data stays on your machine as plain JSON, API tokens in your OS keyring; system-tray resident; light/dark themes
 
 ## 🚀 Quick start
 
@@ -218,7 +223,7 @@ collector-server/       standalone remote collector binary (self-hosted, 24/7 in
 - Public share links and scheduled email digests
 - Per-site timezones and local-time heatmap
 - Auto-updates with signed bundles
-- Cloudflare integration (multi-account zone dashboard) — see [ROADMAP.md](ROADMAP.md)
+- ~~Cloudflare integration~~ ✅ shipped in 1.0.0 — see [ROADMAP.md](ROADMAP.md)
 
 ## 📄 License
 

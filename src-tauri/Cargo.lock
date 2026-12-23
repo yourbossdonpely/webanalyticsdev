@@ -4788,7 +4788,7 @@ dependencies = [
 
 [[package]]
 name = "webanalyticsdev"
-version = "0.1.5"
+version = "1.0.0"
 dependencies = [
  "keyring",
  "reqwest 0.12.28",

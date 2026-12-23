@@ -2,7 +2,9 @@
 
 All notable changes to Web Analytics Dev by Don PELY.
 
-## [Unreleased]
+## [1.0.0] - 2026-11-29
+
+First stable major release.
 
 ### Added
 
