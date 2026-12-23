@@ -19,6 +19,14 @@ pub struct CfZoneData {
     pub paused: bool,
     pub plan: String,
     pub name_servers: Vec<String>,
+    /// Enrichment from per-zone settings fetch; None when unfetched or failed.
+    pub settings: Option<CfZoneSettings>,
+}
+
+#[derive(Debug, Clone)]
+pub struct CfZoneSettings {
+    pub ssl_mode: String,
+    pub development_mode: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
@@ -225,6 +233,7 @@ impl CfClient {
                 paused: z.paused,
                 plan: z.plan.name,
                 name_servers: z.name_servers,
+                settings: None,
             })
             .collect();
         let total = env.result_info.map(|i| i.total_pages).unwrap_or(1).max(1);
@@ -243,6 +252,21 @@ impl CfClient {
             page += 1;
         }
         Ok(all)
+    }
+
+    /// Per-zone settings (SSL mode + development mode), fetched sequentially.
+    /// Fails closed per zone: callers treat Err as "unknown", never fatal.
+    pub fn zone_settings(&self, zone_id: &str) -> Result<CfZoneSettings, String> {
+        #[derive(Deserialize)]
+        struct SettingValue {
+            #[serde(default)]
+            value: serde_json::Value,
+        }
+        let ssl: SettingValue = self.get_json(&format!("/zones/{zone_id}/settings/ssl")).map_err(|e| e.message())?;
+        let dev: SettingValue = self.get_json(&format!("/zones/{zone_id}/settings/development_mode")).map_err(|e| e.message())?;
+        let ssl_mode = ssl.value.as_str().unwrap_or("").to_lowercase();
+        let development_mode = dev.value.as_str().unwrap_or("off").eq_ignore_ascii_case("on");
+        Ok(CfZoneSettings { ssl_mode, development_mode })
     }
 }
 
@@ -289,6 +313,15 @@ pub fn sync_zones_at<S: SecretStore>(
             return Err(message);
         }
     };
+    // Enrich with per-zone settings (still unlocked). Any single failure
+    // degrades that zone to unknown settings — never fails the sync.
+    let zones: Vec<CfZoneData> = zones
+        .into_iter()
+        .map(|mut z| {
+            z.settings = client.zone_settings(&z.zone_id).ok();
+            z
+        })
+        .collect();
     // Phase 3 (locked, fast): upsert + prune + status. Prune runs only here,
     // i.e. only after a fully successful fetch — errors never wipe the cache.
     let guard = store.lock().map_err(|e| e.to_string())?;
@@ -357,6 +390,15 @@ mod tests {
         if path.ends_with("/user/tokens/verify") {
             return (200, r#"{"success":true,"errors":[],"result":{"id":"tokid","status":"active"}}"#.into(), None);
         }
+        if token == "Bearer nosettings" && path.contains("/settings/") {
+            return (500, r#"{"success":false,"errors":[{"code":10000,"message":"boom"}],"result":null}"#.into(), None);
+        }
+        if path.contains("/settings/ssl") {
+            return (200, r#"{"success":true,"errors":[],"result":{"id":"ssl","value":"Full"}}"#.into(), None);
+        }
+        if path.contains("/settings/development_mode") {
+            return (200, r#"{"success":true,"errors":[],"result":{"id":"development_mode","value":"off"}}"#.into(), None);
+        }
         if path.ends_with("/zones") {
             let page = url
                 .split('?')
@@ -380,6 +422,32 @@ mod tests {
 
     fn client_for(base: &str, token: &str) -> CfClient {
         CfClient::with_base(base, &SecretString::new(token.to_string())).unwrap()
+    }
+
+    #[test]
+    fn settings_ssl_parses_modes() {
+        let base = stub(Arc::new(AtomicUsize::new(0)));
+        let s = client_for(&base, "good").zone_settings("zone1").expect("settings fetch");
+        assert_eq!(s.ssl_mode, "full");
+        assert!(!s.development_mode);
+    }
+
+    #[test]
+    fn settings_failure_degrades_single_zone() {
+        let store = std::sync::Mutex::new(test_store("nodegrade"));
+        let acct = store.lock().unwrap().save_cf_account("A", "tok_x", None).unwrap();
+        let secrets = Secrets::new(MemoryStore::default());
+        secrets.set_cf_token(&acct.id, &SecretString::new("nosettings".to_string())).unwrap();
+        let base = stub(Arc::new(AtomicUsize::new(0)));
+        let out = sync_zones_at(&store, &secrets, &acct.id, &base).expect("sync succeeds despite settings failure");
+        assert_eq!(out.imported, 6);
+        let guard = store.lock().unwrap();
+        let zone = &guard.list_cf_zones(Some(&acct.id))[0];
+        assert_eq!(zone.status, "active");
+        assert!(zone.ssl_mode.is_none(), "failed settings leave ssl unknown, not wrong");
+        let dir = guard.dir().to_path_buf();
+        drop(guard);
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]

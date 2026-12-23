@@ -95,6 +95,8 @@ pub struct CfZone {
     pub plan: String,
     pub name_servers: Vec<String>,
     pub ssl_mode: Option<String>,
+    #[serde(default)]
+    pub development_mode: bool,
     pub synced_at: i64,
     pub site_id: Option<String>,
     pub monitor_id: Option<String>,
@@ -125,10 +127,16 @@ impl Store {
                     existing.paused = row.paused;
                     existing.plan = row.plan;
                     existing.name_servers = row.name_servers;
+                    // Preserve known settings when this fetch failed (None).
+                    if let Some(s) = row.settings {
+                        existing.ssl_mode = Some(s.ssl_mode);
+                        existing.development_mode = s.development_mode;
+                    }
                     existing.synced_at = now;
                     updated += 1;
                 }
                 None => {
+                    let settings = row.settings;
                     zones.push(CfZone {
                         id: uid("cfzone"),
                         account_id: account_id.to_string(),
@@ -138,7 +146,8 @@ impl Store {
                         paused: row.paused,
                         plan: row.plan,
                         name_servers: row.name_servers,
-                        ssl_mode: None,
+                        ssl_mode: settings.as_ref().map(|s| s.ssl_mode.clone()),
+                        development_mode: settings.map(|s| s.development_mode).unwrap_or(false),
                         synced_at: now,
                         site_id: None,
                         monitor_id: None,
@@ -332,6 +341,7 @@ mod tests {
             paused: false,
             plan: "Free".to_string(),
             name_servers: vec![],
+            settings: None,
         };
         store.upsert_cf_zones(&acct.id, vec![data]).unwrap();
         store.list_cf_zones(Some(&acct.id))[0].id.clone()
@@ -387,6 +397,28 @@ mod tests {
     }
 
     #[test]
+    fn upsert_ssl_preserved_on_none() {
+        use crate::cloudflare::CfZoneData;
+        let store = test_store("zonessl");
+        let acct = store.save_cf_account("A", "tok_x", None).unwrap();
+        let row = |ssl: Option<String>| CfZoneData {
+            zone_id: "z1".to_string(),
+            name: "a.com".to_string(),
+            status: "active".to_string(),
+            paused: false,
+            plan: "Free".to_string(),
+            name_servers: vec![],
+            settings: ssl.map(|ssl_mode| crate::cloudflare::CfZoneSettings { ssl_mode, development_mode: false }),
+        };
+        store.upsert_cf_zones(&acct.id, vec![row(Some("full".to_string()))]).unwrap();
+        // A later sync whose settings fetch failed must not clobber the known value.
+        store.upsert_cf_zones(&acct.id, vec![row(None)]).unwrap();
+        let kept = &store.list_cf_zones(Some(&acct.id))[0];
+        assert_eq!(kept.ssl_mode.as_deref(), Some("full"));
+        let _ = fs::remove_dir_all(store.dir());
+    }
+
+    #[test]
     fn bulk_import_is_idempotent() {
         let store = test_store("import-bulk");
         let z1 = seeded_zone(&store, "a.com");
@@ -416,6 +448,7 @@ mod tests {
                 paused: false,
                 plan: "Free".to_string(),
                 name_servers: vec![],
+                settings: None,
             }).collect::<Vec<_>>()
         };
         let r1 = store.upsert_cf_zones(&acct.id, rows(&["a.com", "b.com"])).unwrap();

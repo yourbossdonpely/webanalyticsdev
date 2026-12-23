@@ -200,6 +200,7 @@ export interface CfZoneView {
   plan: string;
   nameServers: string[];
   sslMode: string | null;
+  developmentMode: boolean;
   syncedAt: number;
   siteId: string | null;
   monitorId: string | null;

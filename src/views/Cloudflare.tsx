@@ -11,6 +11,18 @@ function statusDot(status: string): string {
   return 'down';
 }
 
+type HealthLevel = 'ok' | 'warn' | 'attention';
+
+function zoneHealth(z: CfZoneView): { level: HealthLevel; reason: string | null } {
+  if (z.paused) return { level: 'warn', reason: 'Paused on Cloudflare' };
+  if (z.status === 'pending') return { level: 'attention', reason: 'Pending nameserver setup' };
+  if (z.status !== 'active') return { level: 'attention', reason: `Status: ${z.status || 'unknown'}` };
+  if (z.developmentMode) return { level: 'warn', reason: 'Development mode on' };
+  return { level: 'ok', reason: null };
+}
+
+type HealthFilter = 'all' | 'attention' | 'paused' | 'pending';
+
 export default function Cloudflare({
   toast,
   openModal,
@@ -24,6 +36,7 @@ export default function Cloudflare({
   const [zones, setZones] = useState<CfZoneView[]>([]);
   const [accountFilter, setAccountFilter] = useState('');
   const [search, setSearch] = useState('');
+  const [healthFilter, setHealthFilter] = useState<HealthFilter>('all');
   const [syncing, setSyncing] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
@@ -147,11 +160,14 @@ export default function Cloudflare({
       .catch((e) => toast(`Reconnect: ${errMsg(e)}`, true));
   };
 
-  const filtered = zones.filter(
-    (z) =>
-      (!search || z.name.toLowerCase().includes(search.toLowerCase())) &&
-      (!accountFilter || z.accountId === accountFilter),
-  );
+  const filtered = zones.filter((z) => {
+    if (search && !z.name.toLowerCase().includes(search.toLowerCase())) return false;
+    if (accountFilter && z.accountId !== accountFilter) return false;
+    if (healthFilter === 'paused' && !z.paused) return false;
+    if (healthFilter === 'pending' && z.status !== 'pending') return false;
+    if (healthFilter === 'attention' && zoneHealth(z).level === 'ok') return false;
+    return true;
+  });
 
   const toggleSelect = (id: string) => {
     setSelected((prev) => {
@@ -275,6 +291,15 @@ export default function Cloudflare({
               ))}
             </select>
           </label>
+          <label>
+            Health
+            <select value={healthFilter} onChange={(e) => setHealthFilter(e.target.value as HealthFilter)}>
+              <option value="all">All</option>
+              <option value="attention">Needs attention</option>
+              <option value="paused">Paused</option>
+              <option value="pending">Pending</option>
+            </select>
+          </label>
         </div>
         <p style={{ color: 'var(--muted)', fontSize: 12 }}>
           {filtered.length} of {zones.length} zones
@@ -311,11 +336,20 @@ export default function Cloudflare({
               <strong>
                 {z.name}{' '}
                 {z.siteId && <small style={{ color: 'var(--up)' }}>Tracked ✓</small>}{' '}
-                {z.monitorId && <small style={{ color: 'var(--up)' }}>Monitored ✓</small>}
+                {z.monitorId && <small style={{ color: 'var(--up)' }}>Monitored ✓</small>}{' '}
+                {(() => {
+                  const h = zoneHealth(z);
+                  return h.reason ? (
+                    <small style={{ color: h.level === 'attention' ? 'var(--down)' : 'var(--warn)' }}>
+                      {h.reason}
+                    </small>
+                  ) : null;
+                })()}
               </strong>
               <small>
                 {labelOf(z.accountId)} · {z.plan || 'plan unknown'}
-                {z.paused ? ' · paused' : ''} · synced {fmtTime(z.syncedAt)}
+                {z.paused ? ' · paused' : ''}
+                {z.sslMode ? ` · SSL ${z.sslMode}` : ''} · synced {fmtTime(z.syncedAt)}
               </small>
             </div>
             <div style={{ display: 'flex', gap: 6 }}>

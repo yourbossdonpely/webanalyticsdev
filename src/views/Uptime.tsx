@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Heartbeat, Plus, WarningCircle, X } from '@phosphor-icons/react';
 import { api, errMsg } from '../lib/api';
-import type { CheckRow, Incident, Monitor, MonitorStats } from '../lib/types';
+import type { CfZoneView, CheckRow, Incident, Monitor, MonitorStats } from '../lib/types';
 import { fmtTime } from '../components/charts';
 
 function uptimeClass(pct: number | null): string {
@@ -28,12 +28,28 @@ export default function Uptime({
   closeModal: () => void;
 }) {
   const [stats, setStats] = useState<MonitorStats[]>([]);
+  const [cfZones, setCfZones] = useState<CfZoneView[]>([]);
 
   const loadStats = () => {
     api.monitorStats(24).then(setStats).catch(() => {});
   };
 
   useEffect(loadStats, [monitors]);
+  useEffect(() => {
+    api.listCfZones(null).then(setCfZones).catch(() => {});
+  }, []);
+
+  const cfByMonitor = Object.fromEntries(cfZones.filter((z) => z.monitorId).map((z) => [z.monitorId as string, z]));
+
+  const cfBadge = (monitorId: string): string | null => {
+    const z = cfByMonitor[monitorId];
+    if (!z) return null;
+    if (z.paused) return 'CF: paused';
+    if (z.status === 'pending') return 'CF: pending';
+    if (z.status !== 'active') return `CF: ${z.status || 'unknown'}`;
+    if (z.developmentMode) return 'CF: dev mode';
+    return null;
+  };
 
   const statById = Object.fromEntries(stats.map((s) => [s.id, s]));
   const open = incidents.filter((i) => !i.resolvedAt);
@@ -186,7 +202,11 @@ export default function Uptime({
               <span className={`status-dot ${m.enabled ? m.status : 'unknown'}`} title={m.status} />
               <div className="mon-info">
                 <strong>
-                  {m.name} {!m.enabled && <small>(paused)</small>}
+                  {m.name} {!m.enabled && <small>(paused)</small>}{' '}
+                  {(() => {
+                    const badge = cfBadge(m.id);
+                    return badge ? <small style={{ color: 'var(--warn)' }}>{badge}</small> : null;
+                  })()}
                 </strong>
                 <small>
                   {m.url} · every {m.intervalSec}s · HTTP{m.lastPingMs != null ? ` · ping ${m.lastPingMs}ms` : ''}
