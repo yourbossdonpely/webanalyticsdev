@@ -4,6 +4,23 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Web Analytics Dev</title>
+    <script>
+      // Apply the stored/system theme before first paint (no light flash for dark users).
+      (function () {
+        var dark = false;
+        try {
+          var m = localStorage.getItem('donpely.theme.mode');
+          dark =
+            m === 'dark' ||
+            (m !== 'light' &&
+              window.matchMedia &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches);
+        } catch (e) {
+          dark = false;
+        }
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

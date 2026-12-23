@@ -1,5 +1,6 @@
 // Web Analytics Dev by Don PELY — realtime visitors view.
 import { useEffect, useState } from 'react';
+import { Lightning } from '@phosphor-icons/react';
 import { api, errMsg } from '../lib/api';
 import type { DashboardData, RealtimeData } from '../lib/types';
 import { RowsTable } from '../components/charts';
@@ -42,18 +43,20 @@ export default function Realtime({
   return (
     <>
       <div className="view-title">
-        <h2>⚡ Realtime</h2>
+        <h2>
+          <Lightning size={18} aria-hidden /> Realtime
+        </h2>
         <span className="live-pill">
           <span className="dot" />
           {rt.total} online now
         </span>
       </div>
       <div className="grid two">
-        <div className="card">
+        <div className="mg-card card">
           <h3>Live visitors by site</h3>
           <RowsTable rows={rt.bySite} total={rt.total} />
         </div>
-        <div className="card">
+        <div className="mg-card card">
           <h3>Today at a glance</h3>
           {today ? (
             <RowsTable
@@ -69,7 +72,7 @@ export default function Realtime({
           )}
         </div>
       </div>
-      <div className="card mt">
+      <div className="mg-card card mt">
         <h3>Latest hits</h3>
         {rt.recent.length === 0 ? (
           <p style={{ color: 'var(--muted)' }}>
@@ -79,7 +82,7 @@ export default function Realtime({
           rt.recent.map((r, i) => (
             <div className="feed-item" key={`${r.t}-${i}`}>
               <time>{new Date(r.t).toLocaleTimeString()}</time>
-              <code>{r.kind === 'event' ? `⚡ ${r.name}` : r.path}</code>
+              <code>{r.kind === 'event' ? `event · ${r.name}` : r.path}</code>
               <span style={{ color: 'var(--muted)' }}>
                 {r.site} · {r.country} · {r.device} {r.browser}
               </span>

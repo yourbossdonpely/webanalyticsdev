@@ -1,0 +1,308 @@
+/* theme-design/tokens.css — MuseCodeIcon Frosted Glass tokens + core components.
+   Copy into a project, rename the --mg- prefix if desired, and build with these.
+   Companion docs: DESIGN-SYSTEM.md. Visual targets: screenshots/.
+   Token values proven in the MuseCodeIcon prototype (apps/web/src/theme.css glass block);
+   component patterns adapted from netmonitor/theme-design/tokens.css (GPL-3.0-or-later). */
+
+/* ── tokens ── */
+:root {
+  color-scheme: light;
+  --mg-panel: rgb(242 242 245 / 0.62);     /* app shell surface */
+  --mg-sidebar: rgb(255 255 255 / 0.45);   /* sidebar / files panel */
+  --mg-card: rgb(255 255 255 / 0.58);      /* raised cards */
+  --mg-sunken: rgb(255 255 255 / 0.38);    /* wells, tracks */
+  --mg-border: rgb(0 0 0 / 0.055);         /* hairline borders */
+  --mg-border-strong: rgb(0 0 0 / 0.12);
+  --mg-accent: oklch(0.82 0.15 88);        /* bright brand gold (both themes; never blue) */
+  --mg-accent-deep: oklch(0.48 0.1 72);     /* deep gold for accent text on light glass */
+  --mg-green: #34c759;
+  --mg-text: #1d1d1f;
+  --mg-secondary: #55555c;                 /* small-text floor */
+  --mg-muted: #6e6e73;
+  --mg-radius-window: 24px;
+  --mg-radius-card: 18px;
+  --mg-radius-composer: 22px;
+  --mg-radius-pill: 999px;
+  --mg-shadow-window: 0 24px 70px rgb(15 23 42 / 0.28), 0 4px 16px rgb(15 23 42 / 0.12), inset 0 1px 0 rgb(255 255 255 / 0.5);
+  --mg-shadow-card: 0 1px 3px rgb(0 0 0 / 0.05), inset 0 1px 0 rgb(255 255 255 / 0.8);
+  --mg-blur-window: blur(30px) saturate(1.8);
+  --mg-blur-panel: blur(22px) saturate(1.7);
+  --mg-blur-card: blur(16px) saturate(1.5);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+}
+
+/* dark: tinted glass — same roles, low light. Keep the host brand accent
+   (MuseCodeIcon: gold) by overriding --mg-accent in the dark block. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --mg-panel: rgb(46 46 58 / 0.62);
+  --mg-sidebar: rgb(58 58 72 / 0.58);
+  --mg-card: rgb(255 255 255 / 0.15);
+  --mg-sunken: rgb(255 255 255 / 0.1);
+  --mg-border: rgb(255 255 255 / 0.18);
+  --mg-border-strong: rgb(255 255 255 / 0.28);
+  --mg-shadow-window: 0 24px 70px rgb(0 0 0 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.18);
+  --mg-shadow-card: 0 10px 30px rgb(0 0 0 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.18);
+}
+
+/* ── the mesh backdrop (the "desktop") ── */
+body {
+  background:
+    radial-gradient(1100px 750px at 8% 4%, rgb(94 170 255 / 0.85), transparent 55%),
+    radial-gradient(950px 700px at 92% 12%, rgb(255 120 190 / 0.7), transparent 55%),
+    radial-gradient(1000px 850px at 55% 98%, rgb(110 240 180 / 0.65), transparent 55%),
+    radial-gradient(800px 600px at 78% 78%, rgb(190 160 255 / 0.55), transparent 55%),
+    linear-gradient(160deg, #dfe9f7, #e8e2f4);
+  background-attachment: fixed;
+}
+:root[data-theme="dark"] body {
+  background:
+    radial-gradient(1100px 750px at 12% 8%, rgb(58 74 110 / 0.9), transparent 55%),
+    radial-gradient(950px 700px at 88% 18%, rgb(94 58 82 / 0.85), transparent 55%),
+    radial-gradient(900px 850px at 58% 92%, rgb(38 74 60 / 0.8), transparent 55%),
+    linear-gradient(160deg, #1b1c24, #23242e);
+  background-attachment: fixed;
+}
+
+/* ── floating window shell ──
+   CRITICAL: inset positioning (or height calc(100% - margins)) — never
+   height:100% + margins, which pushes the bottom corners square-cut
+   outside the window. See DESIGN-SYSTEM.md §4. */
+.mg-window {
+  position: absolute;
+  inset: 14px;
+  border-radius: var(--mg-radius-window);
+  overflow: hidden;
+  background: var(--mg-panel);
+  box-shadow: var(--mg-shadow-window);
+  -webkit-backdrop-filter: var(--mg-blur-window);
+  backdrop-filter: var(--mg-blur-window);
+  display: flex;
+  flex-direction: column;
+  color: var(--mg-text);
+}
+
+/* ── frosted side panels (sidebar, files, inspector) ──
+   Panels that end inside the window get the panel radius (20px) on their
+   ending corners — square interior junctions are defects (DESIGN-SYSTEM §4).
+   In MuseCodeIcon the sidebar stays flush full-height (the shell's clip rounds
+   its outer corners) while the files panel carries 20px on all corners. */
+.mg-panel-side {
+  background: var(--mg-sidebar);
+  border-radius: 20px;
+  -webkit-backdrop-filter: var(--mg-blur-panel);
+  backdrop-filter: var(--mg-blur-panel);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35);
+}
+
+/* ── card ── */
+.mg-card {
+  background: var(--mg-card);
+  border: 1px solid var(--mg-border);
+  border-radius: var(--mg-radius-card);
+  box-shadow: var(--mg-shadow-card);
+  -webkit-backdrop-filter: var(--mg-blur-card);
+  backdrop-filter: var(--mg-blur-card);
+  overflow: hidden; /* children never escape the rounded bounds */
+}
+
+/* ── floating pill header (replaces the flat top bar) ── */
+.mg-pill-header {
+  margin: 14px 14px 0;
+  min-height: 48px;
+  display: flex; align-items: center; gap: 6px;
+  padding: 0 12px;
+  border-radius: 16px;
+  border: 1px solid var(--mg-border);
+  background: var(--mg-card);
+  box-shadow: var(--mg-shadow-card);
+  -webkit-backdrop-filter: var(--mg-blur-panel);
+  backdrop-filter: var(--mg-blur-panel);
+}
+
+/* ── glass composer ── */
+.mg-composer {
+  border-radius: var(--mg-radius-composer);
+  background: rgb(255 255 255 / 0.6);
+  border: 1px solid var(--mg-border-strong);
+  box-shadow: 0 12px 36px rgb(0 0 0 / 0.14), inset 0 1px 0 rgb(255 255 255 / 0.75);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  backdrop-filter: blur(24px) saturate(1.6);
+  transition: box-shadow 150ms ease-out;
+}
+.mg-composer:focus-within {
+  box-shadow: 0 0 0 1.5px var(--mg-accent), 0 14px 40px rgb(0 0 0 / 0.18);
+}
+:root[data-theme="dark"] .mg-composer { background: rgb(255 255 255 / 0.1); }
+
+/* ── menus / popovers / toasts (portal content) ── */
+.mg-pop {
+  background: var(--mg-card);
+  border: 1px solid var(--mg-border);
+  border-radius: var(--mg-radius-card);
+  box-shadow: var(--mg-shadow-card);
+  -webkit-backdrop-filter: var(--mg-blur-panel);
+  backdrop-filter: var(--mg-blur-panel);
+}
+
+/* ── segmented control ── */
+.mg-segtabs {
+  display: flex; gap: 2px;
+  background: rgb(0 0 0 / 0.08); border-radius: 11px; padding: 2.5px;
+}
+.mg-segtabs button {
+  flex: 1; appearance: none; cursor: pointer; border: 0; border-radius: 9px;
+  background: transparent; color: var(--mg-secondary);
+  font: inherit; font-size: 12.5px; font-weight: 600; padding: 5px 0;
+}
+.mg-segtabs button.active {
+  background: #fff; color: var(--mg-text);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.14);
+}
+:root[data-theme="dark"] .mg-segtabs button.active { background: rgb(255 255 255 / 0.22); color: #fff; }
+
+/* ── iOS switch ── */
+.mg-switch { display: inline-flex; cursor: pointer; }
+.mg-switch input { display: none; }
+.mg-switch i {
+  position: relative; width: 46px; height: 27px; border-radius: 999px;
+  background: #e3e3e8; transition: background .18s;
+  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.06);
+}
+.mg-switch i::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 23px; height: 23px;
+  border-radius: 50%; background: #fff;
+  box-shadow: 0 2px 5px rgb(0 0 0 / 0.22);
+  transition: transform .18s;
+}
+.mg-switch input:checked + i { background: var(--mg-green); }
+.mg-switch input:checked + i::after { transform: translateX(19px); }
+
+/* ── accent pills / chips ── */
+.mg-pill {
+  display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0;
+  font-size: 12px; font-weight: 600;
+  border-radius: var(--mg-radius-pill); padding: 5px 12px;
+  background: color-mix(in oklch, var(--mg-accent) 16%, transparent); color: var(--mg-accent-deep);
+  white-space: nowrap;
+}
+
+/* ── round icon buttons ── */
+.mg-iconbtn {
+  appearance: none; cursor: pointer;
+  width: 27px; height: 27px; border-radius: 50%;
+  border: 1px solid rgb(0 0 0 / 0.07);
+  background: rgb(255 255 255 / 0.72); color: #3a3a3c;
+  display: inline-flex; align-items: center; justify-content: center;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+}
+.mg-iconbtn:hover { background: #fff; }
+.mg-iconbtn.on { background: var(--mg-accent); color: #1a1205; border-color: transparent; }
+
+/* ── gold selection flash ── */
+::selection { background: color-mix(in oklch, var(--mg-accent) 38%, transparent); }
+
+/* ── turn rail (jump-to-turn capsule) ──
+   Flush with the row-top line, left of the scrollbar gutter. Fully round
+   capsule; the strong border is what makes the roundness read. */
+.mg-turnrail {
+  width: 28px;
+  padding: 10px 7px;
+  border: 1px solid var(--mg-border-strong);
+  border-radius: 999px;
+  background: var(--mg-card);
+  box-shadow: var(--mg-shadow-card), 0 4px 14px rgb(15 23 42 / 0.12);
+  -webkit-backdrop-filter: var(--mg-blur-card);
+  backdrop-filter: var(--mg-blur-card);
+}
+.mg-turnrail button {
+  display: block; width: 100%; min-height: 6px; flex: 1;
+  border-radius: 999px; opacity: 0.6; transition: opacity 100ms;
+}
+.mg-turnrail button:hover { opacity: 1; }
+
+/* ── traffic-light window buttons ──
+   Real macOS artwork (PNGs), never text glyphs. Display 14px inside the
+   host's 46px-wide caption hit area; the hover variant (with glyph) fades
+   in on group hover. Assets: /traffic/{close,minimize,maximize}.png and
+   …-hover.png — provenance in DESIGN-SYSTEM.md §5. */
+.mg-traffic {
+  position: relative; display: block; width: 14px; height: 14px;
+  border-radius: 50%;
+}
+.mg-traffic img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mg-traffic .mg-traffic-hover { opacity: 0; transition: opacity 100ms; }
+.mg-traffic-group:hover .mg-traffic-hover { opacity: 1; }
+.mg-traffic-group.is-unfocused { opacity: 0.5; }
+
+/* ── gold effort slider ──
+   Track fully round; range is a gold gradient; thumb is a gold circle with
+   a gold halo. Host slider internals (Radix) get these classes on their
+   track/range/thumb elements. */
+.mg-effort-track { border-radius: 999px; overflow: hidden; background: var(--mg-sunken); }
+.mg-effort-range {
+  background: linear-gradient(90deg, color-mix(in oklch, var(--mg-accent) 18%, transparent), color-mix(in oklch, var(--mg-accent) 45%, transparent));
+}
+.mg-effort-thumb {
+  border-radius: 999px;
+  background: var(--mg-accent);
+  box-shadow: 0 0 0 2px color-mix(in oklch, var(--mg-accent) 35%, transparent), 0 1px 4px rgb(0 0 0 / 0.25);
+}
+
+/* ── gold selection flash ── */
+::selection { background: color-mix(in oklch, var(--mg-accent) 38%, transparent); }
+
+/* ── turn rail (jump-to-turn capsule) ──
+   Flush with the row-top line, left of the scrollbar gutter. Fully round
+   capsule; the strong border is what makes the roundness read. */
+.mg-turnrail {
+  width: 28px;
+  padding: 10px 7px;
+  border: 1px solid var(--mg-border-strong);
+  border-radius: 999px;
+  background: var(--mg-card);
+  box-shadow: var(--mg-shadow-card), 0 4px 14px rgb(15 23 42 / 0.12);
+  -webkit-backdrop-filter: var(--mg-blur-card);
+  backdrop-filter: var(--mg-blur-card);
+}
+.mg-turnrail button {
+  display: block; width: 100%; min-height: 6px; flex: 1;
+  border-radius: 999px; opacity: 0.6; transition: opacity 100ms;
+}
+.mg-turnrail button:hover { opacity: 1; }
+
+/* ── traffic-light window buttons ──
+   Real macOS artwork (PNGs), never text glyphs. Display 14px inside the
+   host's 46px-wide caption hit area; the hover variant (with glyph) fades
+   in on group hover. Assets: /traffic/{close,minimize,maximize}.png and
+   …-hover.png — provenance in DESIGN-SYSTEM.md §5. */
+.mg-traffic {
+  position: relative; display: block; width: 14px; height: 14px;
+  border-radius: 50%;
+}
+.mg-traffic img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mg-traffic .mg-traffic-hover { opacity: 0; transition: opacity 100ms; }
+.mg-traffic-group:hover .mg-traffic-hover { opacity: 1; }
+.mg-traffic-group.is-unfocused { opacity: 0.5; }
+
+/* ── gold effort slider ──
+   Track fully round; range is a gold gradient; thumb is a gold circle with
+   a gold halo. Host slider internals (Radix) get these classes on their
+   track/range/thumb elements. */
+.mg-effort-track { border-radius: 999px; overflow: hidden; background: var(--mg-sunken); }
+.mg-effort-range {
+  background: linear-gradient(90deg, color-mix(in oklch, var(--mg-accent) 18%, transparent), color-mix(in oklch, var(--mg-accent) 45%, transparent));
+}
+.mg-effort-thumb {
+  border-radius: 999px;
+  background: var(--mg-accent);
+  box-shadow: 0 0 0 2px color-mix(in oklch, var(--mg-accent) 35%, transparent), 0 1px 4px rgb(0 0 0 / 0.25);
+}
+
+/* ── variant scoping (multi-edition apps) ──
+   Scope every frosted-only rule under [data-variant="frosted"] so the
+   classic edition is pixel-identical. MuseCodeIcon sets
+   <html data-variant="classic|frosted"> at startup from the build-time
+   VITE_APP_VARIANT flag. Example:
+     [data-variant="frosted"] body { background:        ...mesh...; }
+     [data-variant="frosted"] .mg-window { ... }        */

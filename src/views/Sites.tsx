@@ -1,4 +1,5 @@
 // Web Analytics Dev by Don PELY — tracked sites + tracker install view.
+import { CloudArrowDown, Globe, Plus, X } from '@phosphor-icons/react';
 import { api, errMsg } from '../lib/api';
 import type { Site } from '../lib/types';
 
@@ -131,12 +132,14 @@ export default function Sites({
   return (
     <>
       <div className="view-title">
-        <h2>🌐 Tracked sites</h2>
+        <h2>
+          <Globe size={18} aria-hidden /> Tracked sites
+        </h2>
         <button className="btn" onClick={showAdd}>
-          ＋ Add site
+          <Plus size={14} aria-hidden /> Add site
         </button>
       </div>
-      <div className="card">
+      <div className="mg-card card">
         <h3>Your sites</h3>
         {sites.length === 0 && (
           <p style={{ color: 'var(--muted)' }}>
@@ -145,7 +148,7 @@ export default function Sites({
         )}
         {sites.map((s) => (
           <div className="mon" key={s.id}>
-            <span aria-hidden="true">🌐</span>
+            <Globe size={16} aria-hidden className="row-icon" />
             <div className="mon-info">
               <strong>{s.name}</strong>
               <small>
@@ -156,14 +159,20 @@ export default function Sites({
               <button className="btn xs ghost" onClick={() => showSnippet(s.domain)}>
                 Snippet
               </button>
-              <button className="btn xs ghost" onClick={() => showRemoteSnippet(s.domain)}>
-                ☁ Snippet
+              <button
+                className="btn xs ghost"
+                title="Remote tracker snippet"
+                onClick={() => showRemoteSnippet(s.domain)}
+              >
+                <CloudArrowDown size={13} aria-hidden /> Snippet
               </button>
               <button className="btn xs ghost" onClick={() => onOpenSite(s.domain)}>
                 Open
               </button>
               <button
                 className="btn xs danger"
+                aria-label={`Stop tracking ${s.domain}`}
+                title="Stop tracking"
                 onClick={() => {
                   if (confirm(`Stop tracking ${s.domain}? Past events stay on disk.`)) {
                     api
@@ -173,7 +182,7 @@ export default function Sites({
                   }
                 }}
               >
-                ✕
+                <X size={12} aria-hidden />
               </button>
             </div>
           </div>

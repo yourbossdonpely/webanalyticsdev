@@ -1,5 +1,6 @@
 // Web Analytics Dev by Don PELY — settings view.
 import { useEffect, useState } from 'react';
+import { CloudArrowDown, GearSix } from '@phosphor-icons/react';
 import { api, errMsg } from '../lib/api';
 import type { AppInfo, CollectorStatus, Settings } from '../lib/types';
 import { fmtTime } from '../components/charts';
@@ -34,36 +35,46 @@ export default function SettingsView({
   return (
     <>
       <div className="view-title">
-        <h2>⚙️ Settings</h2>
+        <h2>
+          <GearSix size={18} aria-hidden /> Settings
+        </h2>
       </div>
       <div className="grid two">
-        <div className="card">
+        <div className="mg-card card">
           <h3>Notifications</h3>
           <div className="switch-row">
             <span>Desktop alerts when a site goes down</span>
-            <input
-              type="checkbox"
-              defaultChecked={settings.notificationsEnabled}
-              onChange={(e) =>
-                api
-                  .saveSettings({ notificationsEnabled: e.target.checked })
-                  .then(onChanged)
-                  .catch((err) => toast(`Save settings: ${errMsg(err)}`, true))
-              }
-            />
+            <label className="mg-switch">
+              <input
+                type="checkbox"
+                aria-label="Desktop alerts when a site goes down"
+                defaultChecked={settings.notificationsEnabled}
+                onChange={(e) =>
+                  api
+                    .saveSettings({ notificationsEnabled: e.target.checked })
+                    .then(onChanged)
+                    .catch((err) => toast(`Save settings: ${errMsg(err)}`, true))
+                }
+              />
+              <i />
+            </label>
           </div>
           <div className="switch-row">
             <span>Also notify on recovery</span>
-            <input
-              type="checkbox"
-              defaultChecked={settings.notifyOnRecovery}
-              onChange={(e) =>
-                api
-                  .saveSettings({ notifyOnRecovery: e.target.checked })
-                  .then(onChanged)
-                  .catch((err) => toast(`Save settings: ${errMsg(err)}`, true))
-              }
-            />
+            <label className="mg-switch">
+              <input
+                type="checkbox"
+                aria-label="Also notify on recovery"
+                defaultChecked={settings.notifyOnRecovery}
+                onChange={(e) =>
+                  api
+                    .saveSettings({ notifyOnRecovery: e.target.checked })
+                    .then(onChanged)
+                    .catch((err) => toast(`Save settings: ${errMsg(err)}`, true))
+                }
+              />
+              <i />
+            </label>
           </div>
           <div style={{ marginTop: 12 }}>
             <button
@@ -76,14 +87,23 @@ export default function SettingsView({
             </button>
           </div>
         </div>
-        <div className="card">
+        <div className="mg-card card">
           <h3>Local collector</h3>
           <div className="switch-row">
-            <span>
+            <span className="status-line">
+              <span className={`status-dot ${status.running ? 'up' : 'down'}`} aria-hidden />
               Collector server{' '}
-              {status.running ? `🟢 running on port ${status.port}` : '🔴 stopped'}
+              {status.running ? `running on port ${status.port}` : 'stopped'}
             </span>
-            <input type="checkbox" checked={collectorOn} onChange={(e) => setCollectorOn(e.target.checked)} />
+            <label className="mg-switch">
+              <input
+                type="checkbox"
+                aria-label="Collector server enabled"
+                checked={collectorOn}
+                onChange={(e) => setCollectorOn(e.target.checked)}
+              />
+              <i />
+            </label>
           </div>
           <div className="form-row" style={{ marginTop: 12 }}>
             <label>
@@ -116,7 +136,7 @@ export default function SettingsView({
           </button>
         </div>
       </div>
-      <div className="card mt">
+      <div className="mg-card card mt">
         <h3>Remote collector (public sites)</h3>
         <p style={{ color: 'var(--muted)', fontSize: 13 }}>
           Run <code>wadev-collector-server</code> on your own server, point your public sites&apos;
@@ -181,12 +201,18 @@ export default function SettingsView({
                 .finally(() => setSyncing(false));
             }}
           >
-            {syncing ? 'Syncing…' : '☁ Sync now'}
+            {syncing ? (
+              'Syncing…'
+            ) : (
+              <>
+                <CloudArrowDown size={14} aria-hidden /> Sync now
+              </>
+            )}
           </button>
         </div>
       </div>
       <div className="grid two mt">
-        <div className="card">
+        <div className="mg-card card">
           <h3>Data</h3>
           <p style={{ color: 'var(--muted)', fontSize: 13 }}>
             Reload the fictional demo sites, or wipe everything and start clean.
@@ -220,7 +246,7 @@ export default function SettingsView({
             </button>
           </div>
         </div>
-        <div className="card">
+        <div className="mg-card card">
           <h3>About</h3>
           <p>
             <strong>Web Analytics Dev</strong> v{info.version}

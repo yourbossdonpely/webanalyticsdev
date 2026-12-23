@@ -1,0 +1,4 @@
+/* Bundled variable fonts (Inter for UI, JetBrains Mono for code/numbers).
+   The token port underneath stays literal; this is the single font-loading layer. */
+@import "@fontsource-variable/inter/wght.css";
+@import "@fontsource-variable/jetbrains-mono/wght.css";

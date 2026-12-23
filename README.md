@@ -27,9 +27,14 @@ one fast standalone desktop app for Windows, macOS and Linux.
 
 ---
 
-![Web Analytics Dev dashboard](docs/screenshots/dashboard.png)
+![Web Analytics Dev dashboard](docs/screenshots/frosted-glass/light-overview-filtered.png)
 
-<sub>Live dashboard with sample data — black-and-gold theme.</sub>
+<sub>Frosted-glass dashboard with sample data — light and dark themes.</sub>
+
+> **Design: macOS 27 frosted-glass** (light + dark, follows the OS by default).
+> Port plan and results: [`docs/FROSTED-GLASS-PORT.md`](docs/FROSTED-GLASS-PORT.md),
+> evidence in [`docs/PORT-EVIDENCE.md`](docs/PORT-EVIDENCE.md). Read
+> [`AGENTS.md`](AGENTS.md) before changing UI.
 
 ## 📥 Download
 

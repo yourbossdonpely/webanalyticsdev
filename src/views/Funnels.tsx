@@ -1,5 +1,6 @@
 // Web Analytics Dev by Don PELY — funnel/conversion tracking view.
 import { useEffect, useState } from 'react';
+import { Funnel as FunnelIcon, Plus, X } from '@phosphor-icons/react';
 import { api, errMsg } from '../lib/api';
 import type { Funnel, FunnelReport, FunnelStep, Site } from '../lib/types';
 
@@ -93,8 +94,8 @@ export default function Funnels({
                     bump();
                   }}
                 >
-                  <option value="page">📄 Page</option>
-                  <option value="event">⚡ Event</option>
+                  <option value="page">Page</option>
+                  <option value="event">Event</option>
                 </select>
               </label>
               <label>
@@ -110,13 +111,15 @@ export default function Funnels({
               {steps.length > 2 && (
                 <button
                   className="btn xs danger"
+                  aria-label={`Remove step ${i + 1}`}
+                  title="Remove step"
                   style={{ alignSelf: 'flex-end' }}
                   onClick={() => {
                     steps = steps.filter((_, j) => j !== i);
                     bump();
                   }}
                 >
-                  ✕
+                  <X size={12} aria-hidden />
                 </button>
               )}
             </div>
@@ -129,7 +132,7 @@ export default function Funnels({
                 bump();
               }}
             >
-              ＋ Add step
+              <Plus size={12} aria-hidden /> Add step
             </button>
           )}
           <div className="modal-actions">
@@ -164,16 +167,16 @@ export default function Funnels({
     <>
       <div className="view-title">
         <h2>
-          🎯 Funnels{' '}
+          <FunnelIcon size={18} aria-hidden /> Funnels{' '}
           <small style={{ color: 'var(--muted)', fontWeight: 400 }}>
             · {site || 'all sites'} · last {days} days
           </small>
         </h2>
         <button className="btn" onClick={showAdd}>
-          ＋ New funnel
+          <Plus size={14} aria-hidden /> New funnel
         </button>
       </div>
-      <div className="card">
+      <div className="mg-card card">
         <h3>Your funnels</h3>
         {funnels.length === 0 && (
           <p style={{ color: 'var(--muted)' }}>
@@ -183,7 +186,7 @@ export default function Funnels({
         )}
         {funnels.map((f) => (
           <div className="mon" key={f.id}>
-            <span aria-hidden="true">🎯</span>
+            <FunnelIcon size={16} aria-hidden className="row-icon" />
             <div className="mon-info">
               <strong>{f.name}</strong>
               <small>
@@ -196,6 +199,8 @@ export default function Funnels({
               </button>
               <button
                 className="btn xs danger"
+                aria-label={`Delete funnel ${f.name}`}
+                title="Delete funnel"
                 onClick={() => {
                   if (confirm(`Delete funnel “${f.name}”?`)) {
                     api
@@ -208,14 +213,14 @@ export default function Funnels({
                   }
                 }}
               >
-                ✕
+                <X size={12} aria-hidden />
               </button>
             </div>
           </div>
         ))}
       </div>
       {openId && (
-        <div className="card mt">
+        <div className="mg-card card mt">
           <h3>Conversion report · {funnels.find((f) => f.id === openId)?.name}</h3>
           {!report ? (
             <p style={{ color: 'var(--muted)' }}>Loading…</p>

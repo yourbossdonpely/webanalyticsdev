@@ -1,13 +1,20 @@
 // Web Analytics Dev by Don PELY — hand-rolled SVG charts and tables (no chart lib).
 import { Fragment } from 'react';
+import { CaretDown, CaretUp, Minus } from '@phosphor-icons/react';
 import type { CountRow, DayPoint } from '../lib/types';
 
 export function Delta({ pct }: { pct: number }) {
   const cls = pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat';
-  const arrow = pct > 0 ? '▲' : pct < 0 ? '▼' : '●';
   return (
     <div className={`delta ${cls}`}>
-      {arrow} {pct}% vs prev
+      {pct > 0 ? (
+        <CaretUp size={11} weight="bold" aria-hidden />
+      ) : pct < 0 ? (
+        <CaretDown size={11} weight="bold" aria-hidden />
+      ) : (
+        <Minus size={11} weight="bold" aria-hidden />
+      )}{' '}
+      {pct}% vs prev
     </div>
   );
 }
@@ -65,15 +72,15 @@ export function LineChart({ series, dataKey }: { series: DayPoint[]; dataKey: 'v
     <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto' }} role="img" aria-label="traffic chart">
       <defs>
         <linearGradient id="wad-area" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#e3b341" stopOpacity="0.45" />
-          <stop offset="1" stopColor="#e3b341" stopOpacity="0" />
+          <stop offset="0" stopColor="var(--mg-accent)" stopOpacity="0.45" />
+          <stop offset="1" stopColor="var(--mg-accent)" stopOpacity="0" />
         </linearGradient>
       </defs>
       <path d={area} fill="url(#wad-area)" />
-      <path d={line} fill="none" stroke="#e3b341" strokeWidth="2.5" strokeLinejoin="round" />
+      <path d={line} fill="none" stroke="var(--mg-accent)" strokeWidth="2.5" strokeLinejoin="round" />
       {pts.map((p, i) =>
         i % stride === 0 ? (
-          <circle key={i} cx={p[0]} cy={p[1]} r="3" fill="#f5d67b">
+          <circle key={i} cx={p[0]} cy={p[1]} r="3" fill="var(--mg-accent)" stroke="var(--mg-card)" strokeWidth="1.5">
             <title>
               {series[i].date}: {series[i][dataKey]}
             </title>
@@ -106,7 +113,13 @@ export function Heatmap({ heat }: { heat: number[][] }) {
             <span
               key={`${d}-${h}`}
               className="hcell"
-              style={v === 0 ? undefined : { background: `rgba(227,179,65,${(0.15 + (v / max) * 0.85).toFixed(2)})` }}
+              style={
+                v === 0
+                  ? undefined
+                  : {
+                      background: `color-mix(in oklch, var(--mg-accent) ${Math.round(15 + (v / max) * 80)}%, transparent)`,
+                    }
+              }
               title={`${DAYS[d]} ${h}:00 — ${v} views (UTC)`}
             />
           ))}

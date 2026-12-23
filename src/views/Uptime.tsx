@@ -1,5 +1,6 @@
 // Web Analytics Dev by Don PELY — website uptime monitoring view.
 import { useEffect, useState } from 'react';
+import { Heartbeat, Plus, WarningCircle, X } from '@phosphor-icons/react';
 import { api, errMsg } from '../lib/api';
 import type { CheckRow, Incident, Monitor, MonitorStats } from '../lib/types';
 import { fmtTime } from '../components/charts';
@@ -133,7 +134,9 @@ export default function Uptime({
   return (
     <>
       <div className="view-title">
-        <h2>💓 Website monitoring</h2>
+        <h2>
+          <Heartbeat size={18} aria-hidden /> Website monitoring
+        </h2>
         <div style={{ display: 'flex', gap: 8 }}>
           <button
             className="btn ghost"
@@ -148,14 +151,14 @@ export default function Uptime({
             Check all now
           </button>
           <button className="btn" onClick={showAdd}>
-            ＋ Add website
+            <Plus size={14} aria-hidden /> Add website
           </button>
         </div>
       </div>
       {open.length > 0 && (
-        <div className="card" style={{ borderColor: 'var(--down)' }}>
-          <h3>
-            🔴 {open.length} site{open.length > 1 ? 's' : ''} down now
+        <div className="mg-card card" style={{ borderColor: 'var(--down)' }}>
+          <h3 className="h3-alert">
+            <WarningCircle size={14} aria-hidden /> {open.length} site{open.length > 1 ? 's' : ''} down now
           </h3>
           {open.map((i) => (
             <div className="incident" key={i.id}>
@@ -168,7 +171,7 @@ export default function Uptime({
           ))}
         </div>
       )}
-      <div className={`card ${open.length > 0 ? 'mt' : ''}`}>
+      <div className={`mg-card card ${open.length > 0 ? 'mt' : ''}`}>
         <h3>Monitored websites</h3>
         {monitors.length === 0 && (
           <p style={{ color: 'var(--muted)' }}>
@@ -229,6 +232,8 @@ export default function Uptime({
                   </button>
                   <button
                     className="btn xs danger"
+                    aria-label={`Stop monitoring ${m.name}`}
+                    title="Stop monitoring"
                     onClick={() => {
                       if (confirm(`Stop monitoring ${m.name}?`)) {
                         api
@@ -238,7 +243,7 @@ export default function Uptime({
                       }
                     }}
                   >
-                    ✕
+                    <X size={12} aria-hidden />
                   </button>
                 </div>
               </div>
@@ -247,7 +252,7 @@ export default function Uptime({
         })}
       </div>
       {past.length > 0 && (
-        <div className="card mt">
+        <div className="mg-card card mt">
           <h3>Recent incidents</h3>
           {past.map((i) => (
             <div className="incident resolved" key={i.id}>

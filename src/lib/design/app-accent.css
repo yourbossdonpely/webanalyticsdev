@@ -1,0 +1,16 @@
+/* App-level accent tokens — Web Analytics Dev brand gold.
+   Gold values are identical to the copied tokens.css (§4.1 of the port plan).
+   --mg-accent-fg is the app-defined token for text on accent fills (DESIGN.md §6).
+   In dark, accent TEXT on dark glass uses the bright gold (--mg-accent-deep) so it
+   stays legible over the dark tinted surfaces; measured in scripts/contrast-check.mjs. */
+:root {
+  --mg-accent: oklch(0.82 0.15 88);
+  --mg-accent-deep: oklch(0.48 0.1 72);
+  --mg-accent-fg: oklch(0.2 0.03 88);
+}
+
+:root[data-theme="dark"] {
+  --mg-accent: oklch(0.82 0.15 88);
+  --mg-accent-deep: oklch(0.88 0.13 90);
+  --mg-accent-fg: oklch(0.2 0.03 88);
+}
