@@ -4,6 +4,7 @@
 //! and desktop notifications. The React UI talks to all of it via commands.
 
 mod analytics;
+mod cloudflare;
 mod collector;
 mod demo;
 mod export;
@@ -14,6 +15,7 @@ mod store;
 mod store_cf;
 
 use collector::Collector;
+use secrecy::ExposeSecret;
 use serde::Serialize;
 use std::sync::{Arc, Mutex};
 use store::{CheckRow, EventRow, Funnel, FunnelStep, Incident, Monitor, MonitorPatch, Settings, SettingsPatch, Site, Store};
@@ -144,10 +146,13 @@ fn sites_snippet_remote(state: State<'_, AppState>, domain: String) -> Result<St
 
 #[tauri::command]
 fn remote_sync(state: State<'_, AppState>) -> Result<remote::SyncResult, String> {
-    let (url, token, since) = with_store(&state, |s| {
+    let (url, json_token, since) = with_store(&state, |s| {
         let g = s.get_settings();
         Ok((g.remote_url, g.remote_token, g.remote_last_sync))
     })?;
+    // Vault first; JSON only as a belt-and-braces fallback for unmigrated installs.
+    let vault_token = state.secrets.get_remote_token().map_err(|e| e.to_string())?;
+    let token = vault_token.map(|t| t.expose_secret().clone()).unwrap_or(json_token);
     let client = reqwest::blocking::Client::builder()
         .timeout(std::time::Duration::from_secs(30))
         .build()
@@ -276,7 +281,14 @@ fn settings_get(state: State<'_, AppState>) -> Result<Settings, String> {
 }
 
 #[tauri::command]
-fn settings_save(state: State<'_, AppState>, patch: SettingsPatch) -> Result<Settings, String> {
+fn settings_save(state: State<'_, AppState>, mut patch: SettingsPatch) -> Result<Settings, String> {
+    // Remote tokens route straight to the vault, never to JSON.
+    if let Some(token) = patch.remote_token.take() {
+        if !token.trim().is_empty() {
+            state.secrets.set_remote_token(&secrecy::SecretString::new(token.trim().to_string()))?;
+        }
+        patch.remote_token = Some(String::new());
+    }
     let next = with_store(&state, |s| s.save_settings(&patch))?;
     // Restart the collector so port/enabled changes apply immediately.
     let store = state.store.lock().map_err(|e| e.to_string())?.clone();
@@ -357,9 +369,33 @@ fn cf_account_remove(state: State<'_, AppState>, id: String) -> Result<bool, Str
 }
 
 #[tauri::command]
-fn cf_account_test(state: State<'_, AppState>, _id: String) -> Result<bool, String> {
-    let _ = &state;
-    Err("Zone sync is not implemented yet.".to_string())
+fn cf_account_test(state: State<'_, AppState>, id: String) -> Result<bool, String> {
+    let token = state.secrets.get_cf_token(&id).map_err(|e| e.to_string())?
+        .ok_or_else(|| "No token stored for this account — reconnect it.".to_string())?;
+    let client = cloudflare::CfClient::new(&token)?;
+    match client.verify() {
+        Ok(_) => {
+            with_store(&state, |s| s.update_cf_account_status(&id, "ok", None))?;
+            Ok(true)
+        }
+        Err(message) => {
+            let revoked = message.contains("rejected");
+            with_store(&state, |s| {
+                s.update_cf_account_status(&id, if revoked { "revoked" } else { "error" }, Some(message.clone()))
+            })?;
+            Err(message)
+        }
+    }
+}
+
+#[tauri::command]
+fn cf_zones_list(state: State<'_, AppState>, account_id: Option<String>) -> Result<Vec<store_cf::CfZone>, String> {
+    with_store(&state, |s| Ok(s.list_cf_zones(account_id.as_deref())))
+}
+
+#[tauri::command]
+fn cf_zones_sync(state: State<'_, AppState>, account_id: String) -> Result<cloudflare::CfSyncResult, String> {
+    cloudflare::sync_zones(&state.store, &state.secrets, &account_id)
 }
 
 #[tauri::command]
@@ -509,7 +545,9 @@ pub fn run() {
             cf_accounts_list,
             cf_account_save,
             cf_account_remove,
-            cf_account_test
+            cf_account_test,
+            cf_zones_list,
+            cf_zones_sync
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Web Analytics Dev");
