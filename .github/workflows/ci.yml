@@ -9,6 +9,7 @@ jobs:
   test:
     strategy:
       fail-fast: false
+      # Intel mac label: ARM runners have zero capacity (Dec 2026); revisit.
       matrix:
         os: [ubuntu-latest, windows-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}

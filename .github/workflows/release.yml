@@ -15,11 +15,12 @@ jobs:
         include:
           - os: windows-latest
             args: ''
-          # Pinned: macos-latest was cancelling every mac job with zero steps
-          # (Dec 2026); macos-15 verified green. Revisit the pin periodically.
-          - os: macos-15
-            # One universal binary: Apple Silicon + Intel Macs.
-            args: '--target universal-apple-darwin'
+          # Intel fallback (Dec 2026): ARM macOS runners have zero capacity
+          # (every arm64 job cancels with 0 steps); Intel pool verified green.
+          # The x64 dmg runs on Apple Silicon via Rosetta. Restore the
+          # universal-apple-darwin build on ARM runners when capacity returns.
+          - os: macos-15-intel
+            args: '--target x86_64-apple-darwin'
           - os: ubuntu-latest
             args: ''
     runs-on: ${{ matrix.os }}
@@ -43,9 +44,9 @@ jobs:
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Install Rust targets for macOS universal build
-        if: matrix.os == 'macos-latest'
-        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - name: Install Rust target for macOS Intel build
+        if: matrix.os == 'macos-15-intel'
+        run: rustup target add x86_64-apple-darwin
 
       - name: Install frontend dependencies
         run: npm ci
@@ -63,7 +64,7 @@ jobs:
             website uptime monitoring with desktop alerts.
 
             - Windows: `*-setup.exe` installer and `*.msi`
-            - macOS: universal `*.dmg` (Apple Silicon + Intel)
+            - macOS: Intel `*.dmg` (runs on Apple Silicon via Rosetta; universal build follows when ARM runner capacity returns)
             - Linux: `*.deb`, `*.rpm`, `*.AppImage`
             - `wadev-collector-server-*`: remote collector for public sites (see README)
             - Source: `webanalyticsdev-${{ github.ref_name }}.zip` (attached below)
@@ -81,8 +82,8 @@ jobs:
           - os: windows-latest
             asset: wadev-collector-server-windows-x64.exe
             src: collector-server/target/release/wadev-collector-server.exe
-          - os: macos-latest
-            asset: wadev-collector-server-macos-aarch64
+          - os: macos-15-intel
+            asset: wadev-collector-server-macos-x64
             src: collector-server/target/release/wadev-collector-server
           - os: ubuntu-latest
             asset: wadev-collector-server-linux-x64
