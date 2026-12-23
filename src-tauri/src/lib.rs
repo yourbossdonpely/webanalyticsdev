@@ -9,6 +9,7 @@ mod demo;
 mod export;
 mod monitor;
 mod remote;
+mod secrets;
 mod store;
 
 use collector::Collector;
@@ -21,6 +22,9 @@ use tauri_plugin_notification::NotificationExt;
 struct AppState {
     store: Arc<Mutex<Store>>,
     collector: Mutex<Collector>,
+    // TODO(Task 2): consumed by account commands; remove allow then.
+    #[allow(dead_code)]
+    secrets: secrets::Secrets<secrets::KeyringStore>,
 }
 
 fn with_store<T>(state: &State<'_, AppState>, f: impl for<'s> FnOnce(&'s Store) -> Result<T, String>) -> Result<T, String> {
@@ -412,7 +416,11 @@ pub fn run() {
                 Collector::stopped()
             };
             let shared = Arc::new(Mutex::new(store.clone()));
-            app.manage(AppState { store: shared.clone(), collector: Mutex::new(collector) });
+            app.manage(AppState {
+                store: shared.clone(),
+                collector: Mutex::new(collector),
+                secrets: secrets::Secrets::new(secrets::KeyringStore),
+            });
             monitor::spawn_scheduler(app.handle().clone(), shared);
             build_tray(app.handle())?;
             // Confirm the backend is alive (also exercises the event channel).
