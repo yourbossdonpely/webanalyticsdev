@@ -278,7 +278,7 @@ impl Store {
         self.dir.join(name)
     }
 
-    fn read_doc<T: for<'de> Deserialize<'de> + Default>(&self, name: &str) -> T {
+    pub(crate) fn read_doc<T: for<'de> Deserialize<'de> + Default>(&self, name: &str) -> T {
         let path = self.file(name);
         fs::read_to_string(&path)
             .ok()
@@ -286,7 +286,7 @@ impl Store {
             .unwrap_or_default()
     }
 
-    fn write_doc<T: Serialize>(&self, name: &str, value: &T) -> Result<(), String> {
+    pub(crate) fn write_doc<T: Serialize>(&self, name: &str, value: &T) -> Result<(), String> {
         let path = self.file(name);
         let tmp = path.with_extension(format!("tmp{}", std::process::id()));
         let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
@@ -671,7 +671,7 @@ impl Store {
     pub fn reset_all(&self) {
         // Preserve the seed flag so wiping data doesn't resurrect the demo on restart.
         let seeded = self.get_settings().demo_seeded;
-        for name in ["sites.json", "monitors.json", "incidents.json", "settings.json", "funnels.json", "events.jsonl", "checks.jsonl"] {
+        for name in ["sites.json", "monitors.json", "incidents.json", "settings.json", "funnels.json", "cloudflare_accounts.json", "cf_zones.json", "events.jsonl", "checks.jsonl"] {
             let _ = fs::remove_file(self.file(name));
         }
         if seeded {

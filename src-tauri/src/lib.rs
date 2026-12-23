@@ -11,6 +11,7 @@ mod monitor;
 mod remote;
 mod secrets;
 mod store;
+mod store_cf;
 
 use collector::Collector;
 use serde::Serialize;
@@ -22,8 +23,6 @@ use tauri_plugin_notification::NotificationExt;
 struct AppState {
     store: Arc<Mutex<Store>>,
     collector: Mutex<Collector>,
-    // TODO(Task 2): consumed by account commands; remove allow then.
-    #[allow(dead_code)]
     secrets: secrets::Secrets<secrets::KeyringStore>,
 }
 
@@ -324,8 +323,54 @@ fn demo_seed(state: State<'_, AppState>, app: AppHandle) -> Result<bool, String>
     Ok(true)
 }
 
+// ---------- Cloudflare accounts ----------
+
+#[tauri::command]
+fn cf_accounts_list(state: State<'_, AppState>) -> Result<Vec<store_cf::CfAccountMeta>, String> {
+    with_store(&state, |s| Ok(s.list_cf_accounts()))
+}
+
+#[tauri::command]
+fn cf_account_save(state: State<'_, AppState>, label: String, token: String) -> Result<store_cf::CfAccountMeta, String> {
+    if label.trim().is_empty() {
+        return Err("Account label is required.".to_string());
+    }
+    if token.trim().is_empty() {
+        return Err("API token is required.".to_string());
+    }
+    let meta = with_store(&state, |s| s.save_cf_account(label.trim(), token.trim(), None))?;
+    // Keyring second: if it fails, roll the metadata back so no half-account remains.
+    if let Err(e) = state.secrets.set_cf_token(&meta.id, &secrecy::SecretString::new(token.trim().to_string())) {
+        let _ = with_store(&state, |s| s.remove_cf_account(&meta.id));
+        return Err(e);
+    }
+    Ok(meta)
+}
+
+#[tauri::command]
+fn cf_account_remove(state: State<'_, AppState>, id: String) -> Result<bool, String> {
+    let _ = state.secrets.delete_cf_token(&id);
+    with_store(&state, |s| {
+        s.remove_cf_account(&id)?;
+        Ok(true)
+    })
+}
+
+#[tauri::command]
+fn cf_account_test(state: State<'_, AppState>, _id: String) -> Result<bool, String> {
+    let _ = &state;
+    Err("Zone sync is not implemented yet.".to_string())
+}
+
 #[tauri::command]
 fn data_reset(state: State<'_, AppState>, app: AppHandle) -> Result<bool, String> {
+    // Wipe the vault first: "Erase all data" must not leave tokens behind.
+    // A failed delete of one entry must not abort deletion of the others.
+    let accounts = with_store(&state, |s| Ok(s.list_cf_accounts())).unwrap_or_default();
+    for a in &accounts {
+        let _ = state.secrets.delete_cf_token(&a.id);
+    }
+    let _ = state.secrets.delete_remote_token();
     with_store(&state, |s| {
         s.reset_all();
         Ok(true)
@@ -415,12 +460,10 @@ pub fn run() {
             } else {
                 Collector::stopped()
             };
+            let secrets = secrets::Secrets::new(secrets::KeyringStore);
+            let _ = store_cf::migrate_remote_token_to_keyring(&store, &secrets);
             let shared = Arc::new(Mutex::new(store.clone()));
-            app.manage(AppState {
-                store: shared.clone(),
-                collector: Mutex::new(collector),
-                secrets: secrets::Secrets::new(secrets::KeyringStore),
-            });
+            app.manage(AppState { store: shared.clone(), collector: Mutex::new(collector), secrets });
             monitor::spawn_scheduler(app.handle().clone(), shared);
             build_tray(app.handle())?;
             // Confirm the backend is alive (also exercises the event channel).
@@ -462,7 +505,11 @@ pub fn run() {
             collector_status,
             demo_seed,
             data_reset,
-            app_info
+            app_info,
+            cf_accounts_list,
+            cf_account_save,
+            cf_account_remove,
+            cf_account_test
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Web Analytics Dev");
