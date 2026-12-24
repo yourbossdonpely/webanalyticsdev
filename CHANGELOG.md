@@ -10,6 +10,10 @@ All notable changes to Web Analytics Dev by Don PELY.
   modify, and redistribute freely, but the copyright and attribution
   notices (LICENSE + NOTICE, © Don PELY) must be preserved, including in
   modified files.
+- License changed from Apache-2.0 to PolyForm Noncommercial 1.0.0: free
+  for any noncommercial use (copy, modify, share, name must stay), but
+  selling or any commercial use now requires a separate license from
+  Don PELY.
 
 ## [1.0.0] - 2026-11-29
 

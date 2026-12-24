@@ -4,7 +4,7 @@ version = "1.0.0"
 description = "Web Analytics Dev by Don PELY — cookieless web analytics plus website uptime monitoring with desktop alerts."
 edition = "2021"
 authors = ["Don PELY"]
-license = "Apache-2.0"
+license = "PolyForm-Noncommercial-1.0.0"
 rust-version = "1.77"
 
 [build-dependencies]

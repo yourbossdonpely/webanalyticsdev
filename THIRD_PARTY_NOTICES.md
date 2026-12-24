@@ -1,6 +1,6 @@
 # Third-party notices
 
-Web Analytics Dev by Don PELY (Apache-2.0) builds on these open-source projects
+Web Analytics Dev by Don PELY (PolyForm Noncommercial 1.0.0) builds on these open-source projects
 (all MIT or Apache-2.0 licensed — see their repositories for full texts):
 
 - [Tauri](https://tauri.app/) (core framework + notification plugin)

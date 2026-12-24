@@ -252,7 +252,7 @@ export default function SettingsView({
             <strong>Web Analytics Dev</strong> v{info.version}
             <br />
             <small style={{ color: 'var(--muted)' }}>
-              by {info.author} · Apache-2.0
+              by {info.author} · PolyForm Noncommercial
               <br />
               Tauri desktop app · {info.platform}
             </small>

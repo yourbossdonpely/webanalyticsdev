@@ -11,7 +11,7 @@ one fast standalone desktop app for Windows, macOS and Linux.
 
 [![Release](https://img.shields.io/github/v/release/yourbossdonpely/webanalyticsdev)](https://github.com/yourbossdonpely/webanalyticsdev/releases)
 [![CI](https://github.com/yourbossdonpely/webanalyticsdev/actions/workflows/ci.yml/badge.svg)](https://github.com/yourbossdonpely/webanalyticsdev/actions/workflows/ci.yml)
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![License: PolyForm Noncommercial](https://img.shields.io/badge/License-PolyForm_Noncommercial-blue.svg)](LICENSE)
 [![Last commit](https://img.shields.io/github/last-commit/yourbossdonpely/webanalyticsdev)](https://github.com/yourbossdonpely/webanalyticsdev/commits/main)
 
 [![Tauri](https://img.shields.io/badge/Tauri-2-FFC131?logo=tauri&logoColor=black)](https://tauri.app/)
@@ -227,7 +227,7 @@ collector-server/       standalone remote collector binary (self-hosted, 24/7 in
 
 ## 📄 License
 
-Licensed under the Apache License 2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE). © 2026 Don PELY. Anyone may copy and redistribute this software, but the copyright and attribution notices must be kept.
+Licensed under the PolyForm Noncommercial License 1.0.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE). © 2026 Don PELY. Free to use, copy, and modify for any noncommercial purpose, keeping the copyright and attribution notices. **Selling it or any other commercial use requires a separate license — [contact Don PELY](https://github.com/yourbossdonpely) to arrange one.**
 
 Inspired by the self-hosted analytics idea (notably
 [quick-web-analytics](https://github.com/Zesty0wl/quick-web-analytics)); all code here is an
