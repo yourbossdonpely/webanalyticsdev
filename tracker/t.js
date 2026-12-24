@@ -1,5 +1,5 @@
 /*!
- * Web Analytics Dev tracker v0.1.0 by Don PELY (MIT License)
+ * Web Analytics Dev tracker v0.1.0 by Don PELY (Apache-2.0; keep this notice)
  * Cookieless: no cookies, no IP storage, no cross-day identifiers.
  * Usage: <script defer src="http://127.0.0.1:3415/t.js" data-site="example.com"></script>
  * Custom events: wadev("Signup", { path: "/pricing" })

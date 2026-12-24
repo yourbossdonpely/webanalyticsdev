@@ -2,6 +2,15 @@
 
 All notable changes to Web Analytics Dev by Don PELY.
 
+## [Unreleased]
+
+### Changed
+
+- License changed from MIT to Apache License 2.0: anyone may still copy,
+  modify, and redistribute freely, but the copyright and attribution
+  notices (LICENSE + NOTICE, © Don PELY) must be preserved, including in
+  modified files.
+
 ## [1.0.0] - 2026-11-29
 
 First stable major release.

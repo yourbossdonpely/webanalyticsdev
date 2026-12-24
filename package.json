@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Web Analytics Dev by Don PELY — lightweight, cookieless web analytics plus website uptime monitoring with desktop alerts.",
   "author": "Don PELY",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "homepage": "https://github.com/yourbossdonpely/webanalyticsdev",
   "repository": {
     "type": "git",

@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Remote collector for Web Analytics Dev by Don PELY — receives tracker hits from public sites; the desktop app imports them."
 edition = "2021"
 authors = ["Don PELY"]
-license = "MIT"
+license = "Apache-2.0"
 rust-version = "1.77"
 
 [dependencies]

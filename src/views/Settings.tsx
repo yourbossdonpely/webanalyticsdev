@@ -252,7 +252,7 @@ export default function SettingsView({
             <strong>Web Analytics Dev</strong> v{info.version}
             <br />
             <small style={{ color: 'var(--muted)' }}>
-              by {info.author} · MIT License
+              by {info.author} · Apache-2.0
               <br />
               Tauri desktop app · {info.platform}
             </small>

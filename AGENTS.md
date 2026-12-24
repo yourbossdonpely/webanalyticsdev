@@ -18,7 +18,7 @@ system: no second accent, no stray blue, tokens/radii/fonts as ported.
    mandatory sub-agents.
 5. `C:\dev\appbuilddev\appbuildtemplate\guide\GATES.md` — **section B (Design
    gates) only** applies to this port; repo/rename/license/installer gates do
-   not (keep this repo's existing MIT license, product name, identifier).
+   not (keep this repo's existing Apache-2.0 license, product name, identifier).
 6. Design assets to copy (never edit values):
    - `C:\dev\appbuilddev\appbuildtemplate\assets\design-reference\muse-frosted-glass\tokens.css`
    - `C:\dev\appbuilddev\appbuildtemplate\assets\design-reference\muse-frosted-glass\traffic\` (6 PNGs)
@@ -59,7 +59,7 @@ system: no second accent, no stray blue, tokens/radii/fonts as ported.
   brand. One accent only; the old `--accent-2` amber stops being a second
   decorative accent.
 - **Product name (`Web Analytics Dev`), identifier
-  (`com.donpely.web-analytics-dev`), license (MIT), Rust backend (store,
+  (`com.donpely.web-analytics-dev`), license (Apache-2.0), Rust backend (store,
   analytics, collector, monitor, tray, notifications), tracker `t.js`,
   collector-server, API, settings keys: unchanged.**
 - Do not touch `src-tauri/src/`, `tracker/`, `collector-server/`, `tests/`.
